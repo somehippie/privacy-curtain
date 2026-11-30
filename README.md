@@ -195,10 +195,11 @@ top of the event-log line, and records it in `local\alerts.log`, when:
 
 - **someone tried the PC**: blocked key presses or clicks, then a minute without an unlock. The first
   blocked press starts the minute; when it is up, nothing has been pressed for 10 seconds, and the curtain
-  is still up, one alert goes out if there were 2 or more presses, for example "5 key presses, 1 mouse
-  click, and no unlock within 1 min 10 s" (counts only, never which keys). So one key pressed to wake the
-  screen and look at it never alerts, and neither do keys typed on the way to your own unlock: unlocking
-  ends the curtain first. Mouse movement never counts. Someone typing without a pause still sets it off
+  is still up, one alert goes out if there were 4 or more presses, for example "5 key presses, 1 mouse
+  click, and no unlock within 1 min 10 s" (counts only, never which keys). So a key or two (or three, when the
+  first seems not to register) pressed to wake the screen and look at it never alerts, and neither do keys
+  typed on the way to your own unlock: unlocking ends the curtain first. Mouse movement never counts.
+  Someone typing without a pause still sets it off
   within two minutes. Change the minute with `--attempt-seconds`.
 - **the Windows security screen opens** (Ctrl+Alt+Del, the lock screen or an administrator prompt).
 - **Task Manager comes to the front**, or **an administrator window takes focus**.

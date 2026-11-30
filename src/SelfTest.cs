@@ -489,8 +489,12 @@ namespace ClaudeCurtain
             Check("attempt watch: a few keys and no unlock alerts once, a minute after the first key",
                   f.Count == 1 && f[0] == 5000 + W);
 
-            f = run(new[] { new long[] { 5000, 1, 0 }, new long[] { 6000, 1, 1 } });
-            Check("attempt watch: a key and a click count together (2 presses)", f.Count == 1);
+            f = run(new[] { new long[] { 5000, 1, 0 }, new long[] { 6000, 3, 1 } });
+            Check("attempt watch: keys and a click count together (4 presses)", f.Count == 1);
+
+            // Coming back and pressing the Windows key 2-3 times because the first press seemed not to register.
+            f = run(new[] { new long[] { 5000, 1, 0 }, new long[] { 6000, 2, 0 }, new long[] { 7000, 3, 0 } });
+            Check("attempt watch: 3 wake presses in a row never alert", f.Count == 0);
 
             // A wake key, then the PIN typed just before the minute is up: the alert waits until the keys
             // have been quiet for SettleMs, so an unlock (which ends the curtain) always comes first.

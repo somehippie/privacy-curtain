@@ -169,7 +169,7 @@ namespace ClaudeCurtain
     /// An episode that never goes quiet still ends at twice WindowMs, so steady typing cannot hold the alert
     /// back. An unlock by PIN ends the curtain, so an episode that ends in the owner's own unlock never alerts.
     ///
-    /// What this keeps quiet: one key pressed to wake the screen and look at the forecast (under MinPresses),
+    /// What this keeps quiet: a key or two (or three) pressed to wake the screen and look at the forecast (under MinPresses),
     /// and keys typed on the way to an unlock (the unlock comes first). Mouse movement never counts.
     /// Pure logic on a caller-supplied clock, so the self-tests drive it directly.
     /// </summary>
@@ -177,7 +177,7 @@ namespace ClaudeCurtain
     {
         public const int DefaultWindowMs = 60000;
         public const int SettleMs = 10000;
-        public const int MinPresses = 2;
+        public const int MinPresses = 4;
 
         private readonly long windowMs;
         private long seenKeys, seenClicks;
