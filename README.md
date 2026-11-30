@@ -134,6 +134,18 @@ yourself before relying on it:
 `curtain-on.ps1` also lists any administrator window that is open when it starts, because physical keys can
 reach those behind the curtain (see [Limitations](#limitations)).
 
+## Raise on lid close (optional)
+
+`scripts\curtain-lid.ps1` runs hidden in the background (no admin) and raises the curtain when the laptop lid closes while the PC stays awake. Opening the lid doesn't lower it; unlock with the PIN as usual.
+
+```powershell
+.\scripts\curtain-lid.ps1 -Install                          # start now and at every sign-in
+.\scripts\curtain-lid.ps1 -Install -KeepAwakeWhile claude   # lid = "Do nothing" only while claude.exe runs
+.\scripts\curtain-lid.ps1 -Status
+.\scripts\curtain-lid.ps1 -Uninstall
+```
+
+The PC only stays awake with the lid shut if Windows' lid action is **Do nothing**. Either set it yourself (Power Options > Choose what closing the lid does), or pass `-KeepAwakeWhile` with process names: the lid then does nothing while any of them runs, so a long job keeps going under the curtain, and goes back to **Sleep** otherwise, so the laptop still sleeps in a bag. A laptop kept awake in a bag gets hot. Log: `local\lid.log`.
 ## Event log and "While you were away"
 
 The curtain says on screen that attempts to use, unlock or interrupt the PC are logged, and
