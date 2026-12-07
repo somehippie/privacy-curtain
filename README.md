@@ -6,18 +6,32 @@ a machine you share a room with, without taking the machine away from yourself.
 
 ![The curtain on a 2560 × 1440 screen: a large clock with the date and time zone, and beside it the track now playing (a sample one) with its progress line; a radar and fog map of a made-up sample place below it (a coast, a river and a lake, its hills shaded and contoured, showers moving in from the west and a fog bank on the coast), with temperatures and wind, a tide table in one corner and the weather alerts in the other; under the map the message "PC in use by Claude" beside a close-up of the place's streets; and a data column with ten-minute CPU and network sparklines, memory and disk bars, then the forecast: the conditions now as small symbols (humidity, dew point, wind, sunrise and sunset), the next six hours as a temperature curve over rain-chance bars, and three days as small temperature and wind graphs](docs/curtain.png)
 
-Awareness, not lockout: it counts and logs every blocked key press, click and escape attempt, can ping your
-phone while someone is at the keyboard, and shows a "While you were away" summary when you unlock. The
-screen itself is designed as carefully as the safety: see [Design](#design).
+**At a glance**
+
+- **Hides the screen, not the session.** Every monitor goes dark for anyone in the room, but the curtain is
+  left out of screen capture, so the automation's screenshots still see the real desktop underneath.
+- **Blocks the physical keyboard and mouse.** Injected input passes through, so the AI keeps working.
+- **Never locks you out.** A PIN on the keyboard, `curtain-off.ps1` from a remote shell, a 1–24 hour
+  timer, a watchdog, Ctrl+Alt+Del and the power button all work. Every fault fails open to the Windows
+  lock screen, and ending it any other way locks Windows rather than leaving the desktop open.
+- **Tells you who tried.** It counts blocked key presses and clicks (never which keys), can push "someone
+  tried the PC" to your phone through [ntfy](https://ntfy.sh), and shows a "While you were away" summary
+  when you unlock.
+- **Keeps the PC awake** without changing any settings, and rests with the monitor off when nobody's around.
+- **Worth leaving on.** A dark display with a clock and the track now playing, a live radar and fog map
+  over shaded relief with a street close-up, tides, weather alerts, the forecast, and CPU, GPU, network
+  and memory graphs. See [Design](#design).
+- **One-click launcher** that can start Claude Code's Remote Control first (one Session, or Server mode
+  for new sessions on demand), so you can drive the PC from your phone while the screen is dark.
+  Optional: raise it when a laptop lid closes.
+- **Nothing to install.** No admin rights and nothing that survives a reboot. It compiles with the C#
+  compiler that already ships inside Windows (.NET Framework 4).
 
 You raise it from a desktop shortcut, with a dialog in the same design: how many hours, when it will
 close, and whether to start Claude Code's Remote Control first (Off, one Session, or Server mode), so the
 PC stays reachable from your phone while the screen is dark ([how to make the shortcut](#use)).
 
 ![The launcher's dialog: RAISE THE CURTAIN, 8 hours with minus and plus, the time it will close, presets from 1 to 24 hours, Remote Control with Off, Session and Server and a line on the chosen one, and the Cancel and Raise curtain buttons](docs/launch.png)
-
-No installs, no administrator rights, nothing that survives a reboot. It compiles with the C# compiler that
-already ships inside Windows (.NET Framework 4).
 
 > **This is not a security tool.** It hides a screen and swallows stray input; it does not lock the machine.
 > Read [Limitations](#limitations) before relying on it.
