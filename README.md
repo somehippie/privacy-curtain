@@ -76,7 +76,7 @@ hours, at most 24 (`-Hours 24` for a full day).
 > curtain will close, then a switch, *Open Claude Code with Remote Control*. On, and with
 > [Claude Code](https://claude.com/claude-code) installed, it first opens Windows Terminal, updates Claude
 > Code (`claude update`) and starts Remote Control in server mode, `claude remote-control --name
-> privacy-curtain`, so the PC stays reachable from your phone or another computer while the screen is dark
+> privacy-curtain --spawn=same-dir`, so the PC stays reachable from your phone or another computer while the screen is dark
 > (for example to run `curtain-off.ps1`), and you can start new sessions on it from there: the PC shows up
 > as a place to run them. A failed update (offline, say) still starts the server. The switch starts off
 > when server mode is already running on this PC, and the line under it says which, so launching the
@@ -87,8 +87,9 @@ hours, at most 24 (`-Hours 24` for a full day).
 > window. Digits and the arrow keys set the hours, Tab moves, Space flips the switch, Enter raises, Esc
 > cancels. Remote Control is best-effort: if it cannot start, the curtain still goes up.
 >
-> The first time server mode runs in a folder it asks two questions (trust the folder, enable Remote
-> Control), which the curtain would hide. Run `claude remote-control` once at the PC, from the repository
+> The first time server mode runs in a folder it asks questions (trust the folder, enable Remote Control,
+> and a spawn mode), which the curtain would hide. `--spawn=same-dir` answers the spawn-mode one, but the
+> other two still need an answer at the PC: run `claude remote-control` once there, from the repository
 > root, before relying on the switch.
 
 ## Ways back in

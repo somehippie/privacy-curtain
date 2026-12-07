@@ -16,7 +16,7 @@
   to unlock at the keyboard. No admin rights are needed and nothing is installed.
 
   The dialog also has a switch, "Open Claude Code with Remote Control". On, it updates Claude Code
-  and starts Remote Control in server mode (claude remote-control --name privacy-curtain) just
+  and starts Remote Control in server mode (claude remote-control --name privacy-curtain --spawn=same-dir) just
   before the curtain goes up, so this PC stays reachable from another device while the screen is
   dark, and new sessions can be started on it from the phone or claude.ai: a Windows Terminal
   window, which the curtain then covers. The switch starts off when server mode is already running
@@ -135,7 +135,10 @@ $hours = $result.Hours
 $repoRoot = $script:CurtainRoot   # the repository root (the folder above scripts\)
 $wt = Join-Path $env:LOCALAPPDATA 'Microsoft\WindowsApps\wt.exe'
 # PowerShell runs the two in turn; ';' rather than '&&', so the server starts even if the update fails.
-$serverCmd = "& '$($claude -replace "'", "''")' update; & '$($claude -replace "'", "''")' remote-control --name privacy-curtain"
+# --spawn=same-dir answers the "Spawn mode [1/2]" question server mode asks the first time in a folder
+# (and again if the saved choice is lost), which otherwise holds the server until someone presses 1 at
+# a keyboard the curtain is covering.
+$serverCmd = "& '$($claude -replace "'", "''")' update; & '$($claude -replace "'", "''")' remote-control --name privacy-curtain --spawn=same-dir"
 if ($result.RemoteControl) {
     try {
         if ((Test-Path $wt) -and $claudeFound) {
