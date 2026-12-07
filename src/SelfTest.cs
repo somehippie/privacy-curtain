@@ -974,7 +974,7 @@ namespace ClaudeCurtain
                 string dialogWorst = "";
                 string longNote = "Claude Code is open here, in a folder with a rather long name (since Sat 11:44 PM), but without Remote Control. You can type /remote-control in it and turn this off instead.";
                 foreach (Size scr in new[] { new Size(1280, 720), new Size(1920, 1080), new Size(2560, 1440), new Size(3840, 2160), new Size(1080, 1920) })
-                    using (LaunchView v = new LaunchView(24, "on", longNote, scr))
+                    using (LaunchView v = new LaunchView(24, "server", longNote, scr))
                     {
                         Size cs = v.ClientSize;
                         if (cs.Width > scr.Width * 0.9 || cs.Height > scr.Height * 0.9) { fits = false; dialogWorst = scr.Width + "x" + scr.Height + ": " + cs.Width + "x" + cs.Height; }
@@ -1000,16 +1000,30 @@ namespace ClaudeCurtain
                     v.Step(-1); bool floor = v.Hours == 1;
                     for (int k = 0; k < 30; k++) v.Step(1);
                     bool ceiling = v.Hours == LaunchView.MaxHours;
-                    v.Flip();
-                    typing = twelve && restarts && refused && eight && empty && floor && ceiling && v.Remote;
+                    typing = twelve && restarts && refused && eight && empty && floor && ceiling;
+                }
+                bool modes;
+                using (LaunchView v = new LaunchView(24, "off", "", new Size(2560, 1440)))
+                {
+                    v.NextMode(1, true); bool session = v.Mode == LaunchView.RemoteMode.Session;
+                    v.NextMode(1, true); bool server = v.Mode == LaunchView.RemoteMode.Server;
+                    v.NextMode(1, true); bool round = v.Mode == LaunchView.RemoteMode.Off;     // Space wraps round
+                    v.NextMode(-1); bool stops = v.Mode == LaunchView.RemoteMode.Off;          // the arrows stop at the ends
+                    v.SetMode(LaunchView.RemoteMode.Server); v.NextMode(1); bool stopsHigh = v.Mode == LaunchView.RemoteMode.Server;
+                    modes = session && server && round && stops && stopsHigh && v.Hours == 24 &&
+                            LaunchView.ParseMode("on") == LaunchView.RemoteMode.Server && LaunchView.ParseMode("session") == LaunchView.RemoteMode.Session &&
+                            LaunchView.ParseMode("server") == LaunchView.RemoteMode.Server && LaunchView.ParseMode("nonsense") == LaunchView.RemoteMode.Off &&
+                            LaunchView.ModeWord(LaunchView.RemoteMode.Session) == "session";
                 }
                 using (LaunchView v = new LaunchView(8, "unavailable", "", new Size(2560, 1440)))
                 {
-                    v.Flip();
-                    offline = !v.Remote && !v.RemoteAvailable && v.Hours == 8;
+                    v.NextMode(1, true); v.SetMode(LaunchView.RemoteMode.Server);
+                    offline = v.Mode == LaunchView.RemoteMode.Off && !v.RemoteAvailable && v.Hours == 8;
                 }
-                Check("launcher: digits build the hours (1 then 2 is 12; a third starts again), the steps stay within 1 to 24, and the switch is off for good without Claude Code",
-                      typing && offline);
+                Check("launcher: digits build the hours (1 then 2 is 12; a third starts again) and the steps stay within 1 to 24",
+                      typing);
+                Check("launcher: Remote Control goes Off, Session, Server (Space wraps, the arrows stop at the ends), reads the launcher's words, and stays off without Claude Code",
+                      modes && offline);
             }
 
             Point a = CurtainPainter.Place(1000, 800, 2560, 1440, 0);

@@ -6,6 +6,7 @@
 $script:CurtainRoot  = Split-Path -Parent $PSScriptRoot
 $script:CurtainExe   = Join-Path $script:CurtainRoot 'bin\ClaudeCurtain.exe'
 $script:CurtainLocal = Join-Path $script:CurtainRoot 'local'
+$script:CurtainRemoteName = 'privacy-curtain'   # the name the launcher gives the Remote Control it starts
 
 function Get-CurtainProcess {
     # Every running curtain process (the curtain and its watchdog).
@@ -115,23 +116,29 @@ function Get-ClaudeSession([string]$SessionsDir) {
                 Started       = $started
                 RemoteControl = -not [string]::IsNullOrEmpty([string]$j.bridgeSessionId)
                 Server        = $false
+                Curtain       = ([string]$j.name -eq $script:CurtainRemoteName)
             })
         }
     }
     # A session started with claude --remote-control (or claude remote-control) counts whatever the list says,
     # in case another Claude Code version keeps the list differently. "claude remote-control", the subcommand,
     # is server mode: it makes this PC a place to start new sessions from the phone or claude.ai (Server).
+    # Curtain: started by the launcher, which names what it starts $script:CurtainRemoteName.
     try {
         foreach ($p in @(Get-CimInstance Win32_Process -Filter "Name = 'claude.exe'" -ErrorAction Stop)) {
             $cmd = [string]$p.CommandLine
             if ($cmd -notmatch '(^|\s)(--)?remote-control(\s|=|$)') { continue }
             $server = $cmd -match '(^|\s)remote-control(\s|$)'
-            $known = @($found | Where-Object { $_.Pid -eq [int]$p.ProcessId })
-            if ($known.Count -gt 0) { $known[0].RemoteControl = $true; $known[0].Server = $server; continue }
             $name = ''
             if ($cmd -match '--(remote-control|name)[\s=]+"?([^\s"-][^\s"]*)') { $name = $Matches[2] }
+            $ours = $name -eq $script:CurtainRemoteName
+            $known = @($found | Where-Object { $_.Pid -eq [int]$p.ProcessId })
+            if ($known.Count -gt 0) {
+                $known[0].RemoteControl = $true; $known[0].Server = $server; $known[0].Curtain = $known[0].Curtain -or $ours
+                continue
+            }
             $found.Add([pscustomobject]@{ Pid = [int]$p.ProcessId; Name = $name; Folder = ''; Started = $p.CreationDate
-                                          RemoteControl = $true; Server = $server })
+                                          RemoteControl = $true; Server = $server; Curtain = $ours })
         }
     } catch { }
     $found.ToArray()
@@ -150,12 +157,15 @@ function Format-ClaudeSession($Session) {
 }
 
 function Get-RemoteControlAdvice($Sessions, [bool]$ClaudeFound) {
-    # What the launcher's "Open Claude Code with Remote Control" switch starts as, and the line under it. The
-    # switch starts Remote Control in server mode (claude remote-control), so it is on unless server mode is
-    # already running here. A single session with Remote Control on is named, but does not turn it off: it
-    # can't start new sessions on this PC from the phone.
+    # Which Remote Control mode the launcher's dialog starts on (Mode: off, session or server), whether it can
+    # be changed (Enabled: Claude Code is installed), and a line on what is already running (Note; the dialog
+    # puts its own line on what the chosen mode does in front of it). Server, the default, unless server
+    # mode is already running here, or the session the launcher's Session mode opens is: then Off, so launching
+    # the curtain again does not pile up windows. Any other session with Remote Control on is named but leaves
+    # Server: it can't start new sessions on this PC from the phone.
     $servers = @($Sessions | Where-Object { $_.RemoteControl -and $_.Server })
-    $on = @($Sessions | Where-Object { $_.RemoteControl -and -not $_.Server })
+    $ours = @($Sessions | Where-Object { $_.RemoteControl -and -not $_.Server -and $_.Curtain })
+    $on = @($Sessions | Where-Object { $_.RemoteControl -and -not $_.Server -and -not $_.Curtain })
     $off = @($Sessions | Where-Object { -not $_.RemoteControl })
     $list = {
         param($s)
@@ -164,20 +174,24 @@ function Get-RemoteControlAdvice($Sessions, [bool]$ClaudeFound) {
         ($names[0..($names.Count - 2)] -join ', ') + ' and ' + $names[-1]
     }
     if ($servers.Count -gt 0) {
-        return [pscustomobject]@{ Check = $false; Enabled = $ClaudeFound
-                                  Note = "Server mode is already running here: $(& $list $servers). No new window needed." }
+        return [pscustomobject]@{ Mode = 'off'; Enabled = $ClaudeFound
+                                  Note = "Server mode is already running here: $(& $list $servers)." }
     }
     if (-not $ClaudeFound) {
-        return [pscustomobject]@{ Check = $false; Enabled = $false
+        return [pscustomobject]@{ Mode = 'off'; Enabled = $false
                                   Note = "Claude Code isn't installed here, so there's no Remote Control to start." }
     }
+    if ($ours.Count -gt 0) {
+        return [pscustomobject]@{ Mode = 'off'; Enabled = $true
+                                  Note = "The curtain's Remote Control session is already running: $(& $list $ours)." }
+    }
     if ($on.Count -gt 0) {
-        return [pscustomobject]@{ Check = $true; Enabled = $true
-                                  Note = "Remote Control is on in $(& $list $on), but only server mode lets you start new sessions here from your phone." }
+        return [pscustomobject]@{ Mode = 'server'; Enabled = $true
+                                  Note = "Remote Control is already on in $(& $list $on)." }
     }
     if ($off.Count -gt 0) {
-        return [pscustomobject]@{ Check = $true; Enabled = $true
-                                  Note = "Claude Code is open here, in $(& $list $off), without Remote Control. The switch starts server mode, so you can start new sessions here from your phone." }
+        return [pscustomobject]@{ Mode = 'server'; Enabled = $true
+                                  Note = "Claude Code is open here, in $(& $list $off), without Remote Control." }
     }
-    [pscustomobject]@{ Check = $true; Enabled = $true; Note = 'Server mode is not running here. The switch updates Claude Code, then starts it.' }
+    [pscustomobject]@{ Mode = 'server'; Enabled = $true; Note = '' }
 }

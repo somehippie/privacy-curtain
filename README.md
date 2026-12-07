@@ -11,10 +11,10 @@ phone while someone is at the keyboard, and shows a "While you were away" summar
 screen itself is designed as carefully as the safety: see [Design](#design).
 
 You raise it from a desktop shortcut, with a dialog in the same design: how many hours, when it will
-close, and whether to start Claude Code's Remote Control server first, so the PC stays reachable from your
-phone while the screen is dark, and you can start new sessions on it from there ([how to make the shortcut](#use)).
+close, and whether to start Claude Code's Remote Control first (Off, one Session, or Server mode), so the
+PC stays reachable from your phone while the screen is dark ([how to make the shortcut](#use)).
 
-![The launcher's dialog: RAISE THE CURTAIN, 8 hours with minus and plus, the time it will close, presets from 1 to 24 hours, the Remote Control switch with its note, and the Cancel and Raise curtain buttons](docs/launch.png)
+![The launcher's dialog: RAISE THE CURTAIN, 8 hours with minus and plus, the time it will close, presets from 1 to 24 hours, Remote Control with Off, Session and Server and a line on the chosen one, and the Cancel and Raise curtain buttons](docs/launch.png)
 
 No installs, no administrator rights, nothing that survives a reboot. It compiles with the C# compiler that
 already ships inside Windows (.NET Framework 4).
@@ -73,24 +73,35 @@ hours, at most 24 (`-Hours 24` for a full day).
 >
 > The shortcut opens a small dialog, drawn by the curtain itself in its own design: the hours as a large
 > figure (prefilled 12, whole hours 1–24) with − and +, presets from 1 to 24 hours and the time the
-> curtain will close, then a switch, *Open Claude Code with Remote Control*. On, and with
-> [Claude Code](https://claude.com/claude-code) installed, it first opens Windows Terminal, updates Claude
-> Code (`claude update`) and starts Remote Control in server mode, `claude remote-control --name
-> privacy-curtain --spawn=same-dir`, so the PC stays reachable from your phone or another computer while the screen is dark
-> (for example to run `curtain-off.ps1`), and you can start new sessions on it from there: the PC shows up
-> as a place to run them. A failed update (offline, say) still starts the server. The switch starts off
-> when server mode is already running on this PC, and the line under it says which, so launching the
-> curtain again does not pile up windows. A session that only has Remote Control on (`claude
-> --remote-control`, or `/remote-control` typed in it) is named there but leaves the switch on, since it
-> can't start new sessions. (It reads the small file Claude Code keeps for each running session in
-> `~\.claude\sessions`, and the running `claude` processes.) Then it raises the curtain with no console
-> window. Digits and the arrow keys set the hours, Tab moves, Space flips the switch, Enter raises, Esc
-> cancels. Remote Control is best-effort: if it cannot start, the curtain still goes up.
+> curtain will close, then **Remote Control**: *Off*, *Session* or *Server*, with a line on what the chosen
+> one does. With [Claude Code](https://claude.com/claude-code) installed, Session and Server first open
+> Windows Terminal, update Claude Code (`claude update`; a failed update, offline say, still starts Remote
+> Control) and then start:
 >
-> The first time server mode runs in a folder it asks questions (trust the folder, enable Remote Control,
-> and a spawn mode), which the curtain would hide. `--spawn=same-dir` answers the spawn-mode one, but the
-> other two still need an answer at the PC: run `claude remote-control` once there, from the repository
-> root, before relying on the switch.
+> - **Server** (the default): server mode, `claude remote-control --name privacy-curtain
+>   --spawn=same-dir`. The PC stays reachable from your phone or another computer while the screen is dark
+>   (for example to run `curtain-off.ps1`), and you can start new sessions on it from there, as many as you
+>   need: the PC shows up as a place to run them. A session that ends or hangs doesn't lock you out.
+> - **Session**: one interactive session, `claude --remote-control privacy-curtain`, to drive from your
+>   phone. Nothing else can be started on the PC remotely, so less is open; but if that session ends there
+>   is no way back in until the curtain closes (timer or PIN). Neither mode changes what Claude may do
+>   inside a session: that is still your permission settings and the folder it runs in.
+> - **Off**: nothing is started.
+>
+> It starts on Off when server mode, or the curtain's own Session (a Remote Control session named
+> `privacy-curtain`), is already running on this PC, and the line under it says which, so launching the
+> curtain again does not pile up windows. Any other session with Remote Control on (`claude
+> --remote-control`, or `/remote-control` typed in it) is named there but leaves it on Server. (It reads
+> the small file Claude Code keeps for each running session in `~\.claude\sessions`, and the running
+> `claude` processes.) Then it raises the curtain with no console window. Digits and the arrow keys set
+> the hours (while the mode has the focus, left and right pick the mode instead, and Space moves to the
+> next), Tab moves, Enter raises, Esc cancels. Remote Control is best-effort: if it cannot start, the
+> curtain still goes up.
+>
+> The first time either mode runs in a folder it asks questions (trust the folder, enable Remote Control,
+> and for server mode a spawn mode), which the curtain would hide. `--spawn=same-dir` answers the
+> spawn-mode one, but the others still need an answer at the PC: run `claude remote-control` and `claude
+> --remote-control` once there, from the repository root, before relying on either.
 
 ## Ways back in
 
@@ -605,7 +616,7 @@ desktop through the curtain, injected clicks and typing passing through, simulat
 being recovered, the keep-awake request appearing with the curtain and vanishing with it, the alerts, the
 re-assert, the event log/summary, the summary window laid out at 720p, 1080p and 1440p with nothing
 clipped, and the launcher: which Claude Code sessions count, a session that has ended or whose process id was
-reused not counting, how its Remote Control switch starts, and its dialog answering through its file) both pass. The desktop stage `admin-focus` treats a test
+reused not counting, which Remote Control mode it starts on, and its dialog answering through its file) both pass. The desktop stage `admin-focus` treats a test
 window as elevated (`--test-elevated-title`, since a real one needs an administrator prompt): a window
 that takes focus and then shrinks to 1 x 1 px off screen loses it again within half a second; a visible
 one keeps it; and a PIN typed through the hotkey fallback is refused when wrong and accepted when right,

@@ -415,7 +415,7 @@ function Invoke-NoPin {
 }
 
 function Invoke-Launcher {
-    # The desktop launcher's Remote Control switch: which Claude Code sessions count, and how the switch starts.
+    # The desktop launcher's Remote Control choice: which Claude Code sessions count, and which mode it starts on.
     # Fake session files in a throwaway folder; this PowerShell stands in for a running session.
     $s = 'launcher'
     $dir = Join-Path $testLocal 'sessions'
@@ -425,19 +425,27 @@ function Invoke-Launcher {
     $gone = 99999996
     $write = { param($Name, $Data) [System.IO.File]::WriteAllText((Join-Path $dir $Name), ($Data | ConvertTo-Json)) }
     $ours = { @(Get-ClaudeSession $dir | Where-Object { $_.Pid -eq $PID -or $_.Pid -eq $gone }) }
+    $fake = { param([bool]$Server, [bool]$Curtain, [string]$Name)
+              [pscustomobject]@{ Pid = 1; Name = $Name; Folder = ''; Started = $null; RemoteControl = $true; Server = $Server; Curtain = $Curtain } }
     try {
         & $write "$PID.json" @{ pid = $PID; procStart = "$started"; cwd = 'C:\work\demo'; bridgeSessionId = 'session_test' }
         & $write "$gone.json" @{ pid = $gone; procStart = '1'; cwd = 'C:\gone'; bridgeSessionId = 'session_gone' }
         $found = @(& $ours)
         Add-Result $s 'a running session with Remote Control on counts; one that has ended does not' `
-            ($found.Count -eq 1 -and $found[0].Pid -eq $PID -and $found[0].RemoteControl -and $found[0].Folder -eq 'C:\work\demo')
+            ($found.Count -eq 1 -and $found[0].Pid -eq $PID -and $found[0].RemoteControl -and -not $found[0].Curtain -and $found[0].Folder -eq 'C:\work\demo')
         $on = Get-RemoteControlAdvice $found $true
-        Add-Result $s 'one session with Remote Control on: the switch still starts on (server mode) and says where' `
-            ($on.Check -and $on.Enabled -and $on.Note -like '*demo (since *' -and $on.Note -like '*server mode*')
-        $server = Get-RemoteControlAdvice @([pscustomobject]@{ Pid = 1; Name = 'privacy-curtain'; Folder = ''; Started = $null
-                                                               RemoteControl = $true; Server = $true }) $true
-        Add-Result $s 'with server mode already running, the switch starts off and says which' `
-            (-not $server.Check -and $server.Enabled -and $server.Note -like '*privacy-curtain*')
+        Add-Result $s 'one session with Remote Control on: it still starts on Server and says where' `
+            ($on.Mode -eq 'server' -and $on.Enabled -and $on.Note -like '*demo (since *')
+        $server = Get-RemoteControlAdvice @(& $fake $true $true 'privacy-curtain') $true
+        Add-Result $s 'with server mode already running, it starts on Off and says which' `
+            ($server.Mode -eq 'off' -and $server.Enabled -and $server.Note -like '*Server mode*privacy-curtain*')
+        $session = Get-RemoteControlAdvice @(& $fake $false $true 'privacy-curtain') $true
+        Add-Result $s "with the curtain's own Remote Control session running, it starts on Off and says so" `
+            ($session.Mode -eq 'off' -and $session.Enabled -and $session.Note -like "*curtain's Remote Control session*")
+
+        & $write "$PID.json" @{ pid = $PID; procStart = "$started"; cwd = 'C:\work\demo'; name = 'privacy-curtain'; bridgeSessionId = 'session_test' }
+        $found = @(& $ours)
+        Add-Result $s "a session named privacy-curtain in Claude Code's list is the curtain's own" ($found.Count -eq 1 -and $found[0].Curtain)
 
         & $write "$PID.json" @{ pid = $PID; procStart = "$($started - 600000000)"; cwd = 'C:\work\demo'; bridgeSessionId = 'session_test' }
         Add-Result $s 'a file whose process id now belongs to another process does not count' (@(& $ours).Count -eq 0)
@@ -445,29 +453,33 @@ function Invoke-Launcher {
         & $write "$PID.json" @{ pid = $PID; procStart = "$started"; cwd = 'C:\work\demo' }
         $found = @(& $ours)
         $off = Get-RemoteControlAdvice $found $true
-        Add-Result $s 'a session without Remote Control: the switch starts on and names server mode' `
-            ($found.Count -eq 1 -and -not $found[0].RemoteControl -and $off.Check -and $off.Note -like '*server mode*')
+        Add-Result $s 'a session without Remote Control: it starts on Server and names the session' `
+            ($found.Count -eq 1 -and -not $found[0].RemoteControl -and $off.Mode -eq 'server' -and $off.Note -like '*demo*without Remote Control*')
         $none = Get-RemoteControlAdvice @() $true
         $missing = Get-RemoteControlAdvice @() $false
-        Add-Result $s 'no session: the switch starts on; no Claude Code: it is off and disabled' `
-            ($none.Check -and $none.Enabled -and -not $missing.Check -and -not $missing.Enabled)
+        Add-Result $s 'no session: it starts on Server; no Claude Code: Off and disabled' `
+            ($none.Mode -eq 'server' -and $none.Enabled -and $missing.Mode -eq 'off' -and -not $missing.Enabled)
     } finally {
         Remove-Item -LiteralPath $dir -Recurse -Force -ErrorAction SilentlyContinue
     }
 
-    # The dialog answers through its file: the hours and the switch on "Raise curtain", nothing on Cancel.
+    # The dialog answers through its file: the hours and the mode on "Raise curtain", nothing on Cancel.
     # Its test keys go to the dialog itself, off screen, never to the window in front.
     $ask = Join-Path $testLocal 'launch-ask.txt'
-    $request = [string[]]@('hours=24', 'remote=off', 'note=A test.')
-    [System.IO.File]::WriteAllLines($ask, $request)
-    $raised = Start-Process -FilePath $script:CurtainExe -ArgumentList @('--ask-launch', "`"$ask`"", '--test-keys', '8sr@0') -Wait -PassThru
-    $answer = (Get-Content -LiteralPath $ask -ErrorAction SilentlyContinue) -join ';'
-    [System.IO.File]::WriteAllLines($ask, $request)
+    $ans = @{}
+    foreach ($case in @(@{ Remote = 'off'; Keys = '8sr' }, @{ Remote = 'server'; Keys = '8or' }, @{ Remote = 'off'; Keys = '8vr' }, @{ Remote = 'on'; Keys = '8r' })) {
+        [System.IO.File]::WriteAllLines($ask, [string[]]@('hours=24', "remote=$($case.Remote)", 'note=A test.'))
+        $p = Start-Process -FilePath $script:CurtainExe -ArgumentList @('--ask-launch', "`"$ask`"", '--test-keys', "$($case.Keys)@0") -Wait -PassThru
+        $ans[$case.Keys] = "$($p.ExitCode):" + ((Get-Content -LiteralPath $ask -ErrorAction SilentlyContinue) -join ';')
+    }
+    [System.IO.File]::WriteAllLines($ask, [string[]]@('hours=24', 'remote=server', 'note=A test.'))
     $cancelled = Start-Process -FilePath $script:CurtainExe -ArgumentList @('--ask-launch', "`"$ask`"", '--test-keys', '8x@0') -Wait -PassThru
     $kept = (Get-Content -LiteralPath $ask -ErrorAction SilentlyContinue) -join ';'
     Remove-Item -LiteralPath $ask -Force -ErrorAction SilentlyContinue
-    Add-Result $s 'the dialog answers 8 hours with Remote Control on, and Cancel answers nothing' `
-        ($raised.ExitCode -eq 0 -and $answer -eq 'hours=8;remote=on' -and $cancelled.ExitCode -eq 20 -and $kept -like 'hours=24;*') "codes $($raised.ExitCode), $($cancelled.ExitCode)"
+    Add-Result $s 'the dialog answers 8 hours with the mode chosen (Session, Off, Server; an old "on" is Server), and Cancel answers nothing' `
+        ($ans['8sr'] -eq '0:hours=8;remote=session' -and $ans['8or'] -eq '0:hours=8;remote=off' -and $ans['8vr'] -eq '0:hours=8;remote=server' -and
+         $ans['8r'] -eq '0:hours=8;remote=server' -and $cancelled.ExitCode -eq 20 -and $kept -like 'hours=24;*') `
+        "$($ans['8sr']) | $($ans['8or']) | $($ans['8vr']) | $($ans['8r']) | cancel $($cancelled.ExitCode)"
 
     # -Preview draws the dialog and starts nothing: no curtain, no new Claude Code.
     Stop-AnyCurtain
@@ -479,7 +491,7 @@ function Invoke-Launcher {
     Add-Type -AssemblyName System.Drawing
     if (Test-Path $png) { $img = [System.Drawing.Image]::FromFile($png); $size = $img.Size; $img.Dispose() }
     Add-Result $s 'curtain-launch.ps1 -Preview draws the dialog and starts nothing' `
-        ($size -and $size.Width -gt 200 -and $size.Height -gt 100 -and $text -like '*Remote Control switch starts*' -and
+        ($size -and $size.Width -gt 200 -and $size.Height -gt 100 -and $text -like '*Remote Control starts on*' -and
          (Get-CurtainProcess).Count -eq 0 -and @(Get-Process -Name 'claude' -ErrorAction SilentlyContinue).Count -le $before) "$($size.Width) x $($size.Height)"
     Remove-Item $png -Force -ErrorAction SilentlyContinue
 }
