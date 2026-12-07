@@ -34,7 +34,7 @@ param(
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'curtain-common.ps1')
 
-$lifecycle = @('selftest', 'smoke', 'off', 'kill', 'watchdog-lost', 'session-end', 'close', 'pin', 'summary-layout',
+$lifecycle = @('selftest', 'smoke', 'off', 'kill', 'watchdog-lost', 'lock-on-kill', 'session-end', 'close', 'pin', 'summary-layout',
                'second-instance', 'no-pin', 'launcher', 'freeze', 'keep-awake', 'events', 'alerts', 'two-minute')
 $desktopStages = @('capture', 'inject', 'pin-injected', 'admin-focus', 'setpin')
 if (-not $Stage) { if ($Desktop) { $Stage = $desktopStages } else { $Stage = $lifecycle } }
@@ -226,6 +226,54 @@ function Invoke-WatchdogLost {
     Stop-AnyCurtain
 }
 
+function Invoke-LockOnKill {
+    # Lock-on-kill: an ending that is not the owner's locks Windows. Here --test-lock-file records the lock in a
+    # file instead, so the test never locks the PC.
+    $s = 'lock-on-kill'
+    $file = Join-Path $testLocal 'lock-test.txt'
+    $locks = { if (Test-Path $file) { @(Get-Content $file | Where-Object { $_ }) } else { @() } }
+    $waitLock = { param($n) for ($i = 0; $i -lt 40 -and (& $locks).Count -lt $n; $i++) { Start-Sleep -Milliseconds 100 }; (& $locks).Count }
+    $lockArgs = @('--lock-on-kill', '--test-lock-file', "`"$file`"")
+    Remove-Item $file -Force -ErrorAction SilentlyContinue
+    try {
+        $state = Start-TestCurtain 60 $lockArgs
+        if (-not $state) { Add-Result $s 'curtain starts' $false; return }
+        Stop-Process -Id $state.pid -Force
+        [void](Wait-CurtainGone 6)
+        $n = & $waitLock 1
+        Add-Result $s 'killing the curtain (as Task Manager would) locks Windows' ($n -eq 1) ((& $locks) -join ' | ')
+
+        $state = Start-TestCurtain 60 $lockArgs
+        if (-not $state) { Add-Result $s 'curtain starts again' $false; return }
+        Stop-Process -Id $state.watchdogPid -Force
+        [void](Wait-PidGone $state.pid 6)
+        $n = & $waitLock 2
+        Add-Result $s 'killing its watchdog first locks Windows too' ($n -eq 2 -and (& $locks)[-1] -like '*watchdog*') ((& $locks)[-1])
+
+        $state = Start-TestCurtain 60 $lockArgs
+        if (-not $state) { Add-Result $s 'curtain starts again' $false; return }
+        & $off -Force -LocalDir $testLocal | Out-Null
+        Start-Sleep -Milliseconds 1500
+        Add-Result $s 'curtain-off.ps1 -Force does not lock' ((& $locks).Count -eq 2) ((& $locks).Count.ToString() + ' lock(s)')
+
+        $state = Start-TestCurtain 60 $lockArgs
+        if (-not $state) { Add-Result $s 'curtain starts again' $false; return }
+        & $off -LocalDir $testLocal | Out-Null
+        Start-Sleep -Milliseconds 1500
+        Add-Result $s 'curtain-off.ps1 (a polite close) does not lock' ((& $locks).Count -eq 2)
+
+        $state = Start-TestCurtain 60 @('--test-lock-file', "`"$file`"")
+        if (-not $state) { Add-Result $s 'curtain starts again' $false; return }
+        Stop-Process -Id $state.pid -Force
+        [void](Wait-CurtainGone 6)
+        Start-Sleep -Milliseconds 1500
+        Add-Result $s 'without --lock-on-kill a kill does not lock' ((& $locks).Count -eq 2)
+    } finally {
+        Stop-AnyCurtain
+        Remove-Item $file, (Join-Path $testLocal 'remote-stop') -Force -ErrorAction SilentlyContinue
+    }
+}
+
 function Invoke-SessionEnd {
     $s = 'session-end'
     foreach ($variant in 'the curtain window', 'the independent shutdown listener') {
@@ -384,7 +432,12 @@ function Invoke-Launcher {
         Add-Result $s 'a running session with Remote Control on counts; one that has ended does not' `
             ($found.Count -eq 1 -and $found[0].Pid -eq $PID -and $found[0].RemoteControl -and $found[0].Folder -eq 'C:\work\demo')
         $on = Get-RemoteControlAdvice $found $true
-        Add-Result $s 'with Remote Control already on, the switch starts off and says where' (-not $on.Check -and $on.Enabled -and $on.Note -like '*demo (since *')
+        Add-Result $s 'one session with Remote Control on: the switch still starts on (server mode) and says where' `
+            ($on.Check -and $on.Enabled -and $on.Note -like '*demo (since *' -and $on.Note -like '*server mode*')
+        $server = Get-RemoteControlAdvice @([pscustomobject]@{ Pid = 1; Name = 'privacy-curtain'; Folder = ''; Started = $null
+                                                               RemoteControl = $true; Server = $true }) $true
+        Add-Result $s 'with server mode already running, the switch starts off and says which' `
+            (-not $server.Check -and $server.Enabled -and $server.Note -like '*privacy-curtain*')
 
         & $write "$PID.json" @{ pid = $PID; procStart = "$($started - 600000000)"; cwd = 'C:\work\demo'; bridgeSessionId = 'session_test' }
         Add-Result $s 'a file whose process id now belongs to another process does not count' (@(& $ours).Count -eq 0)
@@ -392,8 +445,8 @@ function Invoke-Launcher {
         & $write "$PID.json" @{ pid = $PID; procStart = "$started"; cwd = 'C:\work\demo' }
         $found = @(& $ours)
         $off = Get-RemoteControlAdvice $found $true
-        Add-Result $s 'a session without Remote Control: the switch starts on and suggests /remote-control' `
-            ($found.Count -eq 1 -and -not $found[0].RemoteControl -and $off.Check -and $off.Note -like '*/remote-control*')
+        Add-Result $s 'a session without Remote Control: the switch starts on and names server mode' `
+            ($found.Count -eq 1 -and -not $found[0].RemoteControl -and $off.Check -and $off.Note -like '*server mode*')
         $none = Get-RemoteControlAdvice @() $true
         $missing = Get-RemoteControlAdvice @() $false
         Add-Result $s 'no session: the switch starts on; no Claude Code: it is off and disabled' `
@@ -1019,6 +1072,7 @@ try {
                 'off'             { Invoke-Off }
                 'kill'            { Invoke-Kill }
                 'watchdog-lost'   { Invoke-WatchdogLost }
+                'lock-on-kill'    { Invoke-LockOnKill }
                 'session-end'     { Invoke-SessionEnd }
                 'close'           { Invoke-Close }
                 'pin'             { Invoke-Pin }

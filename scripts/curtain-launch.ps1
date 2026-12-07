@@ -15,13 +15,12 @@
   Like curtain-on, it refuses to start when no unlock PIN is set, since there would be no way
   to unlock at the keyboard. No admin rights are needed and nothing is installed.
 
-  The dialog also has a switch, "Open Claude Code with Remote Control". On, it starts a Claude
-  Code Remote Control session (named "privacy-curtain") just before the curtain goes up, so this
-  PC stays reachable from another device while the screen is dark, for example to run
-  curtain-off.ps1 remotely: a Windows Terminal window running claude --remote-control, which the
-  curtain then covers. The switch starts off when a
-  Claude Code session on this PC already has Remote Control on (however it was turned on), so
-  launching the curtain again does not pile up windows; the line under it says which session.
+  The dialog also has a switch, "Open Claude Code with Remote Control". On, it updates Claude Code
+  and starts Remote Control in server mode (claude remote-control --name privacy-curtain) just
+  before the curtain goes up, so this PC stays reachable from another device while the screen is
+  dark, and new sessions can be started on it from the phone or claude.ai: a Windows Terminal
+  window, which the curtain then covers. The switch starts off when server mode is already running
+  on this PC, so launching the curtain again does not pile up windows; the line under it says which.
   Without Claude Code installed the switch is off and greyed out. Starting it is best-effort: a
   problem never stops the curtain.
 
@@ -128,22 +127,28 @@ if (-not $result) { return }
 $hours = $result.Hours
 
 # Start Claude Code Remote Control first, so this PC is reachable (e.g. to run curtain-off.ps1
-# remotely) by the time the screen goes dark: a Windows Terminal window running
-# claude --remote-control <name>. The curtain covers it. Best-effort: never blocks the curtain.
+# remotely) by the time the screen goes dark: a Windows Terminal window that updates Claude Code
+# (claude update) and then runs it in server mode, claude remote-control --name privacy-curtain,
+# which makes this PC a place to start new sessions from the phone or claude.ai. A failed update
+# (offline, say) still starts server mode. The curtain covers the window. Best-effort: never blocks
+# the curtain.
 $repoRoot = $script:CurtainRoot   # the repository root (the folder above scripts\)
 $wt = Join-Path $env:LOCALAPPDATA 'Microsoft\WindowsApps\wt.exe'
+# PowerShell runs the two in turn; ';' rather than '&&', so the server starts even if the update fails.
+$serverCmd = "& '$($claude -replace "'", "''")' update; & '$($claude -replace "'", "''")' remote-control --name privacy-curtain"
 if ($result.RemoteControl) {
     try {
         if ((Test-Path $wt) -and $claudeFound) {
             # One argument string. Start-Process joins an array with spaces and adds no quotes, so the
-            # title must carry its own quotes: unquoted, wt took
-            # only "Privacy" as the title and tried to run "Curtain Remote ..." as the command (0x80070002).
-            $wtArgs = "-d `"$repoRoot`" --title `"Privacy Curtain Remote`" `"$claude`" --remote-control privacy-curtain"
+            # title must carry its own quotes: unquoted, wt took only "Privacy" as the title and tried
+            # to run "Curtain Remote ..." as the command (0x80070002). wt reads a bare ';' as the start of
+            # its own next command (a new tab), so it is escaped as '\;' here.
+            $wtArgs = "-d `"$repoRoot`" --title `"Privacy Curtain Remote`" powershell.exe -NoProfile -NoExit -Command `"$($serverCmd -replace ';', '\;')`""
             Start-Process -FilePath $wt -ArgumentList $wtArgs | Out-Null
         } elseif ($claudeFound) {
-            # No Windows Terminal: fall back to claude in its own minimized console.
-            Start-Process -FilePath $claude -WorkingDirectory $repoRoot -WindowStyle Minimized `
-                -ArgumentList @('--remote-control', 'privacy-curtain') | Out-Null
+            # No Windows Terminal: the same in its own minimized console.
+            Start-Process -FilePath 'powershell.exe' -WorkingDirectory $repoRoot -WindowStyle Minimized `
+                -ArgumentList @('-NoProfile', '-NoExit', '-Command', "`"$serverCmd`"") | Out-Null
         } else {
             Show-Note "Remote Control was not started: the 'claude' CLI could not be found. The curtain will still go up." 'Warning'
         }

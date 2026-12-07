@@ -10,6 +10,13 @@
     - wait for the timer
     - Ctrl+Alt+Del, or the physical power button: neither is ever intercepted
 
+  Lock-on-kill: if the curtain is ended any other way (Task Manager's End task, a crash, a lost watchdog), it
+  locks Windows, so getting past it leads to the Windows sign-in rather than the desktop. -NoLockOnKill
+  turns that off.
+
+.PARAMETER NoLockOnKill
+  Leave Windows unlocked when the curtain is ended some way other than the four above.
+
 .PARAMETER Hours
   Close automatically after this many hours. Default 12, at most 24. Fractions are fine.
 
@@ -31,6 +38,9 @@ param(
     [double]$Hours = 12,
     [double]$Minutes = 0,
     [switch]$Restart,
+    # Leave Windows unlocked if the curtain is ended some way other than the PIN, curtain-off, the timer or a
+    # shutdown. By default such an ending locks Windows (lock-on-kill). Test runs (-LocalDir) never lock.
+    [switch]$NoLockOnKill,
     # The two below are for test-curtain.ps1 only.
     [string]$LocalDir,
     [string[]]$ExtraArgs
@@ -38,6 +48,7 @@ param(
 
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'curtain-common.ps1')
+$testRun = [bool]$LocalDir
 if (-not $LocalDir) { $LocalDir = $script:CurtainLocal }
 $LocalDir = $LocalDir.TrimEnd('\')
 
@@ -79,6 +90,7 @@ $stateFile = Join-Path $LocalDir 'state.json'
 Remove-Item $stateFile -Force -ErrorAction SilentlyContinue
 
 $argList = @('--seconds', "$seconds", '--local-dir', "`"$LocalDir`"")
+if (-not $testRun -and -not $NoLockOnKill) { $argList += '--lock-on-kill' }
 if ($ExtraArgs) { $argList += $ExtraArgs }
 $proc = Start-Process -FilePath $script:CurtainExe -ArgumentList $argList -PassThru
 
