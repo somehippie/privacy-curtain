@@ -75,6 +75,8 @@ if (-not $Force) {
 
 if ((Get-Curtain).Count -gt 0) {
     $how = 'process killed'
+    # Tell the watchdog this kill is the owner's, so lock-on-kill leaves Windows unlocked. Best-effort.
+    try { [System.IO.File]::WriteAllText((Join-Path $LocalDir 'remote-stop'), (Get-Date).ToUniversalTime().ToString('o')) } catch { }
     foreach ($p in Get-Curtain) {
         try { Stop-Process -Id $p.Id -Force -ErrorAction Stop } catch { }
     }

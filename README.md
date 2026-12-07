@@ -11,8 +11,8 @@ phone while someone is at the keyboard, and shows a "While you were away" summar
 screen itself is designed as carefully as the safety: see [Design](#design).
 
 You raise it from a desktop shortcut, with a dialog in the same design: how many hours, when it will
-close, and whether to open Claude Code with Remote Control first, so the PC stays reachable from your
-phone while the screen is dark ([how to make the shortcut](#use)).
+close, and whether to start Claude Code's Remote Control server first, so the PC stays reachable from your
+phone while the screen is dark, and you can start new sessions on it from there ([how to make the shortcut](#use)).
 
 ![The launcher's dialog: RAISE THE CURTAIN, 8 hours with minus and plus, the time it will close, presets from 1 to 24 hours, the Remote Control switch with its note, and the Cancel and Raise curtain buttons](docs/launch.png)
 
@@ -74,15 +74,22 @@ hours, at most 24 (`-Hours 24` for a full day).
 > The shortcut opens a small dialog, drawn by the curtain itself in its own design: the hours as a large
 > figure (prefilled 12, whole hours 1–24) with − and +, presets from 1 to 24 hours and the time the
 > curtain will close, then a switch, *Open Claude Code with Remote Control*. On, and with
-> [Claude Code](https://claude.com/claude-code) installed, it first starts a Remote Control session named
-> `privacy-curtain` in Windows Terminal, so the PC stays reachable from your phone or another computer
-> while the screen is dark (for example to run `curtain-off.ps1`). The switch starts off when a Claude
-> Code session on this PC already has Remote Control on, however it was turned on (`claude
-> --remote-control`, or `/remote-control` typed in a session), and the line under it says which, so
-> launching the curtain again does not pile up windows. (It reads the small file Claude Code keeps for
-> each running session in `~\.claude\sessions`.) Then it raises the curtain with no console window.
-> Digits and the arrow keys set the hours, Tab moves, Space flips the switch, Enter raises, Esc cancels.
-> Remote Control is best-effort: if it cannot start, the curtain still goes up.
+> [Claude Code](https://claude.com/claude-code) installed, it first opens Windows Terminal, updates Claude
+> Code (`claude update`) and starts Remote Control in server mode, `claude remote-control --name
+> privacy-curtain`, so the PC stays reachable from your phone or another computer while the screen is dark
+> (for example to run `curtain-off.ps1`), and you can start new sessions on it from there: the PC shows up
+> as a place to run them. A failed update (offline, say) still starts the server. The switch starts off
+> when server mode is already running on this PC, and the line under it says which, so launching the
+> curtain again does not pile up windows. A session that only has Remote Control on (`claude
+> --remote-control`, or `/remote-control` typed in it) is named there but leaves the switch on, since it
+> can't start new sessions. (It reads the small file Claude Code keeps for each running session in
+> `~\.claude\sessions`, and the running `claude` processes.) Then it raises the curtain with no console
+> window. Digits and the arrow keys set the hours, Tab moves, Space flips the switch, Enter raises, Esc
+> cancels. Remote Control is best-effort: if it cannot start, the curtain still goes up.
+>
+> The first time server mode runs in a folder it asks two questions (trust the folder, enable Remote
+> Control), which the curtain would hide. Run `claude remote-control` once at the PC, from the repository
+> root, before relying on the switch.
 
 ## Ways back in
 
@@ -96,17 +103,39 @@ Any one of these is enough, and they do not depend on each other.
    counts.
 4. **The watchdog.** A second process ends the curtain if it overruns its timer by a few seconds or stops
    responding.
-5. **Ctrl+Alt+Del.** Never intercepted. From that screen: Sign out, or the power icon.
+5. **Ctrl+Alt+Del.** Never intercepted (no program can intercept it). From that screen: Sign out, or the
+   power icon. Both lead to the Windows sign-in, which asks for your Windows password or PIN (unless
+   Windows signs you in automatically). Task Manager from that screen can end the curtain, which locks
+   Windows ([lock-on-kill](#lock-on-kill)).
 6. **The power button.** Not keyboard input, so it cannot be blocked. The curtain closes the instant Windows
    asks apps to end the session, on a listener that does not depend on its window thread, so it can't hold
    up a shutdown. (Set the button to *Shut down* under Power Options if you want a one-press exit.)
 7. **Anything that ends the process.** The block exists only while `ClaudeCurtain.exe` is alive:
-   `taskkill /F /IM ClaudeCurtain.exe`, a crash, or a reboot.
+   `taskkill /F /IM ClaudeCurtain.exe`, a crash, or a reboot. These lock Windows on the way out
+   ([lock-on-kill](#lock-on-kill)).
 
 When anything looks wrong (a stuck thread, a lost watchdog, a hook error) the curtain closes itself. It
 never changes sleep settings, Windows sign-in, the registry, or startup. The design rule throughout: being
 open by mistake costs some privacy; being stuck closed would cost you the use of your own PC, so every
-fault fails open.
+fault fails open, to the Windows lock screen, which your own Windows sign-in always opens.
+
+### Lock-on-kill
+
+Shutting down or signing out already end at the Windows sign-in, but Ctrl+Alt+Del > Task Manager > End task
+on the curtain would leave the desktop open. So when the curtain ends any way but the PIN, `curtain-off`,
+the timer or a Windows shutdown or sign-out, it locks Windows (`LockWorkStation`, the same as Win+L, no
+admin rights): a close request (Task Manager's End task, `taskkill` without `/F`), a crash or fault, the
+watchdog disappearing, or the curtain itself disappearing (`taskkill /F`), which its watchdog sees. The
+watchdog also locks when it ends a curtain that stopped responding (a suspended process looks like that),
+but not one that overran its timer. `curtain-off.ps1` leaves a marker (`local\remote-stop`) before it kills
+a curtain that would not close, so your own remote unlock never locks. Each lock is in the event log
+(`lock-on-kill`). Claude Code sessions, Remote Control included, keep running while Windows is locked;
+only screenshots and clicks on the desktop stop.
+
+`curtain-on.ps1` turns it on (`--lock-on-kill`); `curtain-on.ps1 -NoLockOnKill` turns it off. Test runs
+never lock: the `lock-on-kill` test stage records the lock in a file instead (`--test-lock-file`). It is a
+deterrent, not a boundary: ending the curtain and its watchdog in one go (`taskkill /F /T`, from Task
+Manager's Run new task) still leaves the desktop open, and the event log and alerts still say so.
 
 ## Staying awake and unlocked
 
@@ -521,7 +550,8 @@ Please read these before relying on the curtain.
   lightly rate-limited (a 30-second pause after five wrong tries) with no lasting lockout, so it will not
   withstand determined guessing. And anyone who can reach the running process can simply close it (Task
   Manager, `taskkill`, Ctrl+Alt+Del > Sign out, or the power button). That is deliberate, so you can never
-  be locked out of your own machine.
+  be locked out of your own machine. Those ways end at the Windows sign-in rather than the desktop
+  ([lock-on-kill](#lock-on-kill)), except ending the curtain and its watchdog together.
 - **Injected input is trusted.** The curtain blocks physical keyboard and mouse but deliberately lets
   *injected* (synthetic) input through, so an automation tool can keep driving the machine underneath. This
   means anyone or anything that can inject input — including remote-control software — operates the machine

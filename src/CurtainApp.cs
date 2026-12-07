@@ -124,7 +124,10 @@ namespace ClaudeCurtain
                 ProcessStartInfo psi = new ProcessStartInfo(Options.ExePath,
                     "--watchdog --pid " + pid.ToString(CultureInfo.InvariantCulture) +
                     " --seconds " + (o.Seconds + WatchdogGraceSeconds).ToString(CultureInfo.InvariantCulture) +
-                    " --beat \"" + beatName + "\" --local-dir \"" + o.LocalDir + "\"");
+                    " --beat \"" + beatName + "\" --local-dir \"" + o.LocalDir + "\"" +
+                    (o.LockOnKill ? " --lock-on-kill" : "") +
+                    (o.TestLockFile != null ? " --test-lock-file \"" + o.TestLockFile + "\"" : ""));
+                KillLock.TestFile = o.TestLockFile;
                 psi.UseShellExecute = false;
                 psi.CreateNoWindow = true;
                 watchdog = Process.Start(psi);
@@ -235,6 +238,13 @@ namespace ClaudeCurtain
                 failsafe.Start();
             }
             catch { }
+
+            // Lock Windows first, before the hooks let go, so an ending that was not the owner's (Task Manager's
+            // End task, a lost watchdog, a crash) never leaves an unlocked desktop, even for a moment.
+            if (options != null && options.LockOnKill && !IsCleanClose(reason))
+            {
+                KillLock.Lock("the curtain closed by " + HowClosed(reason));
+            }
 
             try { if (hooks != null) hooks.Stop(300); } catch { }
             try { Log.Write("exit: " + reason + " | " + Stats()); } catch { }
@@ -624,7 +634,10 @@ namespace ClaudeCurtain
     {
         private const int MissLimit = 20;   // seconds without a heartbeat
 
-        /// <summary>The curtain is gone. If it never logged a close, it was killed or crashed: record that.</summary>
+        /// <summary>
+        /// The curtain is gone. If it never logged a close, it was killed or crashed: record that, and with
+        /// --lock-on-kill lock Windows, unless curtain-off.ps1 did the killing (it leaves a fresh marker first).
+        /// </summary>
         private static int ParentGone(Options o)
         {
             try
@@ -634,6 +647,13 @@ namespace ClaudeCurtain
                 if (EventLog.RunIsOpen(o.EventsFile, o.ParentPid, out started, out lastSeen))
                 {
                     EventLog.Write("killed", "the curtain process was killed or crashed without a clean close");
+                    if (o.LockOnKill)
+                    {
+                        if (KillLock.RemoteStopMarked(o.LocalDir))
+                            EventLog.Write("lock-on-kill", "not locking Windows: curtain-off.ps1 ended the curtain");
+                        else
+                            KillLock.Lock("the curtain process was killed");
+                    }
                 }
             }
             catch { }
@@ -676,7 +696,9 @@ namespace ClaudeCurtain
             long limitMs = o.Seconds * 1000L;
             DateTime deadlineUtc = DateTime.UtcNow.AddSeconds(o.Seconds);
             int misses = 0;
-            Log.Write("watching curtain pid " + o.ParentPid + ", hard limit " + o.Seconds + " s");
+            KillLock.TestFile = o.TestLockFile;
+            Log.Write("watching curtain pid " + o.ParentPid + ", hard limit " + o.Seconds + " s" +
+                      (o.LockOnKill ? ", lock-on-kill" : ""));
             EventLog.Init(o.EventsFile, o.ParentPid);
 
             while (true)
@@ -708,6 +730,10 @@ namespace ClaudeCurtain
                 if (why == null) continue;
 
                 Log.Write("killing curtain pid " + o.ParentPid + ": " + why);
+                // A curtain that stops responding may have been suspended on purpose (Resource Monitor can do
+                // that without admin rights), so with --lock-on-kill that ending locks Windows too. Overrunning
+                // the timer does not: that is the timer.
+                if (o.LockOnKill && why == "heartbeat-lost") KillLock.Lock("the curtain stopped responding");
                 EventLog.Write("stop", why == "deadline" ? "watchdog (the curtain overran its timer)"
                                                          : "watchdog (the curtain stopped responding)");
                 try
@@ -728,6 +754,52 @@ namespace ClaudeCurtain
                 try { File.Delete(o.StateFile); } catch { }
                 return ExitCode.Ok;
             }
+        }
+    }
+
+    /// <summary>
+    /// Lock-on-kill: Ctrl+Alt+Del > Task Manager could end the curtain and leave the desktop open.
+    /// With --lock-on-kill, an ending that is not the owner's locks Windows, so the way past the
+    /// curtain leads to the Windows sign-in instead of the desktop. A deterrent, not a boundary: ending the curtain
+    /// and its watchdog in one go (taskkill /T) still leaves the desktop open, and the alerts still say so.
+    /// Claude Code sessions, Remote Control included, keep running while Windows is locked.
+    /// </summary>
+    internal static class KillLock
+    {
+        /// <summary>The file curtain-off.ps1 writes just before it kills a curtain that would not close.</summary>
+        public const string RemoteStopName = "remote-stop";
+        private const int RemoteStopFreshSeconds = 60;
+
+        /// <summary>Tests only (--test-lock-file): append the reason to this file instead of locking Windows.</summary>
+        public static string TestFile;
+
+        public static void Lock(string why)
+        {
+            bool ok = false;
+            if (TestFile != null)
+            {
+                try { File.AppendAllText(TestFile, why + Environment.NewLine); ok = true; } catch { }
+            }
+            else
+            {
+                try { ok = Native.LockWorkStation(); } catch { }
+            }
+            try { Log.Write("lock-on-kill: " + why + (ok ? "; Windows locked" : "; LockWorkStation failed")); } catch { }
+            try { EventLog.Write("lock-on-kill", (ok ? "Windows locked: " : "could not lock Windows: ") + why); } catch { }
+        }
+
+        /// <summary>True (and the marker is used up) when curtain-off.ps1 marked a kill in the last minute.</summary>
+        public static bool RemoteStopMarked(string localDir)
+        {
+            try
+            {
+                string marker = Path.Combine(localDir, RemoteStopName);
+                if (!File.Exists(marker)) return false;
+                bool fresh = (DateTime.UtcNow - File.GetLastWriteTimeUtc(marker)).TotalSeconds <= RemoteStopFreshSeconds;
+                try { File.Delete(marker); } catch { }
+                return fresh;
+            }
+            catch { return false; }
         }
     }
 }

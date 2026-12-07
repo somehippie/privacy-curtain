@@ -72,6 +72,11 @@ namespace ClaudeCurtain
         // Blocked key presses or clicks followed by this long without an unlock: "someone tried the PC" (AttemptWatch).
         public int AttemptSeconds = AttemptWatch.DefaultWindowMs / 1000;
 
+        // --lock-on-kill: lock Windows when the curtain ends any way but the PIN, curtain-off, the timer or a
+        // Windows shutdown or sign-out (KillLock). curtain-on.ps1 passes it for the real curtain; tests never do.
+        public bool LockOnKill;
+        public string TestLockFile;   // tests only: record the lock in this file instead of locking Windows
+
         public string LogFile { get { return Path.Combine(LocalDir, "curtain.log"); } }
         public string StateFile { get { return Path.Combine(LocalDir, "state.json"); } }
         public string LastExitFile { get { return Path.Combine(LocalDir, "last-exit.json"); } }
@@ -163,6 +168,8 @@ namespace ClaudeCurtain
                         case "--render-drift": o.Mode = Mode.Preview; o.PreviewDrift = true; o.PreviewFile = Next(args, ref i); break;
                         case "--notify-hook": o.NotifyHook = Next(args, ref i); break;
                         case "--attempt-seconds": o.AttemptSeconds = Math.Max(1, int.Parse(Next(args, ref i), CultureInfo.InvariantCulture)); break;
+                        case "--lock-on-kill": o.LockOnKill = true; break;
+                        case "--test-lock-file": o.TestLockFile = Next(args, ref i); break;
                         default:
                             if (o.Error == null) o.Error = "unknown argument: " + a;
                             break;
