@@ -1,5 +1,7 @@
 # Privacy curtain
 
+Windows 10 and 11 · MIT license · No installs
+
 A black screen that covers every monitor and blocks the physical keyboard and mouse, while automated
 (injected) clicks, typing and screenshots keep working underneath. It's for hiding an automated session on
 a machine you share a room with, without taking the machine away from yourself.
