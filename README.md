@@ -33,7 +33,7 @@ You raise it from a desktop shortcut, with a dialog in the same design: how many
 close, and whether to start Claude Code's Remote Control first (Off, one Session, or Server mode), so the
 PC stays reachable from your phone while the screen is dark ([how to make the shortcut](#use)).
 
-![The launcher's dialog: RAISE THE CURTAIN, 8 hours with minus and plus, the time it will close, presets from 1 to 24 hours, Remote Control with Off, Session and Server and a line on the chosen one, and the Cancel and Raise curtain buttons](docs/launch.png)
+![The launcher's dialog: RAISE THE CURTAIN, No limit (stays up until you unlock it), the choices No limit, 1, 2, 4, 8 and 12 h, Remote Control with Off, Session and Server and a line on the chosen one, and the Cancel and Raise curtain buttons](docs/launch.png)
 
 > **This is not a security tool.** It hides a screen and swallows stray input; it does not lock the machine.
 > Read [Limitations](#limitations) before relying on it.
@@ -60,7 +60,7 @@ From the repository root:
 
 ```powershell
 .\scripts\curtain-setpin.ps1              # once, at the PC: set the unlock PIN
-.\scripts\curtain-on.ps1                  # 12 hours (the default)
+.\scripts\curtain-on.ps1                  # no timer (the default): up until you unlock it
 .\scripts\curtain-on.ps1 -Hours 3
 .\scripts\curtain-on.ps1 -Minutes 2       # handy for a first test
 .\scripts\curtain-off.ps1                 # remote unlock (from another shell / remote session)
@@ -69,8 +69,9 @@ From the repository root:
 
 The curtain refuses to start until a PIN is set. The PIN is typed into a dialog on the PC's screen; only a
 salted PBKDF2-HMAC-SHA256 hash is kept, in `local\pin.hash` (gitignored). A fresh random salt is generated
-per machine the first time you set a PIN; nothing about the PIN is ever committed. Timer: default 12
-hours, at most 24 (`-Hours 24` for a full day).
+per machine the first time you set a PIN; nothing about the PIN is ever committed. Timer: none by
+default, so the curtain stays up until the PIN, `curtain-off.ps1`, Ctrl+Alt+Del or a shutdown ends it (the
+watchdog still ends it if it stops responding). A timer, when set, is 10 seconds to 24 hours (`-Hours 3`).
 
 > **Tip: make a desktop shortcut.** Day to day, the easiest way in is a double-click. Run this once in
 > PowerShell from the repository root:
@@ -87,9 +88,9 @@ hours, at most 24 (`-Hours 24` for a full day).
 > Or by hand: right-click the desktop > New > Shortcut, and paste
 > `powershell.exe -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "<repo>\scripts\curtain-launch.ps1"`.
 >
-> The shortcut opens a small dialog, drawn by the curtain itself in its own design: the hours as a large
-> figure (prefilled 12, whole hours 1–24) with − and +, presets from 1 to 24 hours and the time the
-> curtain will close, then **Remote Control**: *Off*, *Session* or *Server*, with a line on what the chosen
+> The shortcut opens a small dialog, drawn by the curtain itself in its own design: how long, as a large
+> figure over six choices, **No limit** (preselected) and 1, 2, 4, 8 or 12 hours, with the time the
+> curtain will close; then **Remote Control**: *Off*, *Session* or *Server*, with a line on what the chosen
 > one does. With [Claude Code](https://claude.com/claude-code) installed, Session and Server first open
 > Windows Terminal, update Claude Code (`claude update`; a failed update, offline say, still starts Remote
 > Control) and then start:

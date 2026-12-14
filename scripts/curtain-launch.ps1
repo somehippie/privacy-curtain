@@ -1,16 +1,17 @@
 <#
 .SYNOPSIS
-  Desktop-friendly launcher for the privacy curtain: asks how many hours, then turns it on.
+  Desktop-friendly launcher for the privacy curtain: asks how long, then turns it on.
 
 .DESCRIPTION
-  Meant to sit behind a desktop shortcut. It opens a small dialog asking how many hours the
-  curtain should stay up (prefilled 12, any whole number 1-24), then starts the curtain with no
-  console window by calling curtain-on.ps1 -Hours <n>. Cancel the dialog and nothing happens.
+  Meant to sit behind a desktop shortcut. It opens a small dialog asking how long the curtain
+  should stay up: No limit (the default), or 1, 2, 4, 8 or 12 hours. Then it starts the curtain
+  with no console window by calling curtain-on.ps1 -Hours <n> (0 for no limit). Cancel the dialog
+  and nothing happens.
 
   The dialog is drawn by the curtain itself (ClaudeCurtain.exe --ask-launch), in the curtain's
-  own design: a dark window with the hours as a large figure, minus and plus, presets from 1 to
-  24 hours, and the time the curtain will close. Digits and the arrow keys set the hours, Tab
-  moves, Space flips the switch, Enter raises the curtain, Esc cancels.
+  own design: a dark window with the choice as a large figure over a row of the six choices, and
+  the time the curtain will close. The arrow keys move along the choices (0 is No limit; 1, 2, 4
+  and 8 pick those hours), Tab moves, Space changes the mode, Enter raises the curtain, Esc cancels.
 
   Like curtain-on, it refuses to start when no unlock PIN is set, since there would be no way
   to unlock at the keyboard. No admin rights are needed and nothing is installed.
@@ -62,7 +63,7 @@ namespace CurtainLaunch { public static class Dpi { [DllImport("user32.dll")] pu
 
 function Show-LaunchDialog([string]$Hours, $Advice, [string]$PreviewFile) {
     # The dialog lives in the curtain's exe. It gets what is known here in a small file (the hours to
-    # start from, the Remote Control mode to start on, the note under it) and, on "Raise curtain", writes
+    # start from, 0 for no limit, the Remote Control mode to start on, the note under it) and, on "Raise curtain", writes
     # the chosen hours and mode (off, session or server) back into the same file and exits 0; Cancel or
     # Esc exit 20. Returns the hours and the mode, or $null on Cancel. With PreviewFile it only draws the
     # dialog into that PNG and returns its size.
@@ -89,7 +90,7 @@ function Show-LaunchDialog([string]$Hours, $Advice, [string]$PreviewFile) {
         }
         $h = 0.0
         if (-not [double]::TryParse([string]$answer['hours'], [System.Globalization.NumberStyles]::Float,
-                                    [System.Globalization.CultureInfo]::InvariantCulture, [ref]$h) -or $h -lt 1 -or $h -gt 24) {
+                                    [System.Globalization.CultureInfo]::InvariantCulture, [ref]$h) -or $h -lt 0 -or $h -gt 24 -or ($h -gt 0 -and $h -lt 1)) {
             throw "the dialog answered '$($answer['hours'])' hours"
         }
         $mode = [string]$answer['remote']
@@ -119,13 +120,13 @@ try { $sessions = @(Get-ClaudeSession) } catch { }
 $advice = Get-RemoteControlAdvice $sessions $claudeFound
 
 if ($Preview) {
-    $size = Show-LaunchDialog '12' $advice $Preview
+    $size = Show-LaunchDialog '0' $advice $Preview
     Write-Host ("Drew the dialog ({0} x {1}) into {2}. Remote Control starts on {3}{4}" -f $size.Width, $size.Height, $Preview,
                 $(if ($advice.Enabled) { $advice.Mode } else { 'off (unavailable)' }), $(if ($advice.Note) { ": $($advice.Note)" } else { '.' }))
     return
 }
 try {
-    $result = Show-LaunchDialog '12' $advice
+    $result = Show-LaunchDialog '0' $advice
 } catch {
     Show-Note "The curtain's dialog could not open: $($_.Exception.Message).`n`nFor details, run curtain-log.ps1 at the PC." 'Error'
     return

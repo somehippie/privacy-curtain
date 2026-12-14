@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-  Says whether the curtain is on, when it will close by itself, and why the last one closed. Read-only.
+  Says whether the curtain is on, when it will close by itself (if it has a timer), and why the last one closed. Read-only.
 
 .PARAMETER Log
   Also print the last lines of the curtain's log.
@@ -22,10 +22,15 @@ $state = Read-CurtainState $LocalDir
 if ($running.Count -eq 0) {
     Write-Host 'Curtain is OFF.'
 } elseif ($state) {
-    $until = ([datetime]$state.deadlineUtc).ToLocalTime()
-    $left = ($until - (Get-Date)).TotalSeconds
     Write-Host ("Curtain is ON (pid {0}), covering {1} monitor(s): {2}" -f $state.pid, $state.monitors, $state.layout)
-    Write-Host ("Closes by itself at {0:t} (in {1})." -f $until, (Format-CurtainSpan $left))
+    if ($state.deadlineUtc) {
+        $until = ([datetime]$state.deadlineUtc).ToLocalTime()
+        $left = ($until - (Get-Date)).TotalSeconds
+        Write-Host ("Closes by itself at {0:t} (in {1})." -f $until, (Format-CurtainSpan $left))
+    } else {
+        $since = ([datetime]$state.startedUtc).ToLocalTime()
+        Write-Host ("No timer: up since {0:g} ({1}), until it is unlocked." -f $since, (Format-CurtainSpan ((Get-Date) - $since).TotalSeconds))
+    }
 } else {
     Write-Host ("Curtain is ON (pid {0}), details unavailable." -f (($running | ForEach-Object { $_.Id }) -join ', '))
 }

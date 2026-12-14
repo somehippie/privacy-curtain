@@ -57,7 +57,8 @@ namespace ClaudeCurtain
         private static Alerter alerter;
         private static SysStats sysStats;
         private static DateTime startUtc;
-        private static DateTime deadlineUtc;
+        private static DateTime deadlineUtc;   // DateTime.MaxValue without a timer
+        private static bool timed;
         private static ulong startTick;
         private static long durationMs;
         private static int exiting;
@@ -108,8 +109,11 @@ namespace ClaudeCurtain
 
             startUtc = DateTime.UtcNow;
             startTick = Native.GetTickCount64();
-            durationMs = o.Seconds * 1000L;
-            deadlineUtc = startUtc.AddSeconds(o.Seconds);
+            // --seconds 0 is no timer: the curtain stays up until the PIN,
+            // curtain-off, Ctrl+Alt+Del or a shutdown ends it.
+            timed = o.Seconds > 0;
+            durationMs = timed ? o.Seconds * 1000L : long.MaxValue;
+            deadlineUtc = timed ? startUtc.AddSeconds(o.Seconds) : DateTime.MaxValue;
 
             // Listen for shutdown / sign-out on a thread of its own, set up before any window exists, so that
             // the answer to "may Windows shut down?" never depends on the UI thread being healthy.
@@ -123,7 +127,7 @@ namespace ClaudeCurtain
             {
                 ProcessStartInfo psi = new ProcessStartInfo(Options.ExePath,
                     "--watchdog --pid " + pid.ToString(CultureInfo.InvariantCulture) +
-                    " --seconds " + (o.Seconds + WatchdogGraceSeconds).ToString(CultureInfo.InvariantCulture) +
+                    " --seconds " + (timed ? o.Seconds + WatchdogGraceSeconds : 0).ToString(CultureInfo.InvariantCulture) +
                     " --beat \"" + beatName + "\" --local-dir \"" + o.LocalDir + "\"" +
                     (o.LockOnKill ? " --lock-on-kill" : "") +
                     (o.TestLockFile != null ? " --test-lock-file \"" + o.TestLockFile + "\"" : ""));
@@ -182,16 +186,18 @@ namespace ClaudeCurtain
             }
 
             WriteState(pid);
-            Log.Write("ready: " + o.Seconds + " s, monitors " + ui.Describe() +
-                      ", closes at " + deadlineUtc.ToLocalTime().ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture) +
+            Log.Write("ready: " + (timed ? o.Seconds + " s" : "no timer") + ", monitors " + ui.Describe() +
+                      (timed ? ", closes at " + deadlineUtc.ToLocalTime().ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture) : "") +
                       ", watchdog pid " + watchdog.Id +
                       (o.TestPinFromInjected ? ", TEST: PIN accepted from injected keys" : "") +
                       (o.TestFreezeTarget != null ? ", TEST: freeze " + o.TestFreezeTarget + "@" + o.TestFreezeAfter : "") +
                       (o.TestKeys != null ? ", TEST: scripted keys@" + o.TestKeysAfter : "") +
                       (o.TestElevatedTitle != null ? ", TEST: windows titled '" + o.TestElevatedTitle + "' count as elevated" : ""));
 
-            EventLog.Write("start", "curtain up on " + ui.MonitorCount + " monitor(s), timer " + EventLog.Span(o.Seconds) +
-                           ", closes by itself at " + deadlineUtc.ToLocalTime().ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture));
+            EventLog.Write("start", "curtain up on " + ui.MonitorCount + " monitor(s), " +
+                           (timed ? "timer " + EventLog.Span(o.Seconds) + ", closes by itself at " +
+                                    deadlineUtc.ToLocalTime().ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture)
+                                  : "no timer, stays up until it is unlocked"));
             try
             {
                 NetworkChange.NetworkAvailabilityChanged += delegate(object s, NetworkAvailabilityEventArgs e)
@@ -584,6 +590,7 @@ namespace ClaudeCurtain
 
         private static string AutoExitText()
         {
+            if (!timed) return "This curtain stays up until it is unlocked.";
             DateTime local = deadlineUtc.ToLocalTime();
             string when = local.ToString("t");
             if (local.Date != DateTime.Now.Date) when += " (" + local.ToString("ddd") + ")";
@@ -603,7 +610,7 @@ namespace ClaudeCurtain
                 "\"pid\":" + pid.ToString(CultureInfo.InvariantCulture) + "," +
                 "\"watchdogPid\":" + watchdog.Id.ToString(CultureInfo.InvariantCulture) + "," +
                 "\"startedUtc\":" + Json.Utc(startUtc) + "," +
-                "\"deadlineUtc\":" + Json.Utc(deadlineUtc) + "," +
+                "\"deadlineUtc\":" + (timed ? Json.Utc(deadlineUtc) : "null") + "," +
                 "\"seconds\":" + options.Seconds.ToString(CultureInfo.InvariantCulture) + "," +
                 "\"monitors\":" + ui.MonitorCount.ToString(CultureInfo.InvariantCulture) + "," +
                 "\"layout\":" + Json.Str(ui.Describe()) +
@@ -693,11 +700,12 @@ namespace ClaudeCurtain
             }
 
             ulong startTick = Native.GetTickCount64();
-            long limitMs = o.Seconds * 1000L;
-            DateTime deadlineUtc = DateTime.UtcNow.AddSeconds(o.Seconds);
+            // --seconds 0: a curtain with no timer, so no deadline; the heartbeat is still watched.
+            long limitMs = o.Seconds > 0 ? o.Seconds * 1000L : long.MaxValue;
+            DateTime deadlineUtc = o.Seconds > 0 ? DateTime.UtcNow.AddSeconds(o.Seconds) : DateTime.MaxValue;
             int misses = 0;
             KillLock.TestFile = o.TestLockFile;
-            Log.Write("watching curtain pid " + o.ParentPid + ", hard limit " + o.Seconds + " s" +
+            Log.Write("watching curtain pid " + o.ParentPid + (o.Seconds > 0 ? ", hard limit " + o.Seconds + " s" : ", no timer (heartbeat only)") +
                       (o.LockOnKill ? ", lock-on-kill" : ""));
             EventLog.Init(o.EventsFile, o.ParentPid);
 

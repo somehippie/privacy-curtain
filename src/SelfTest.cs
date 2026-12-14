@@ -968,13 +968,13 @@ namespace ClaudeCurtain
                 Check("motion: typed PIN dots and a wrong-PIN shake animate, then settle", dotsFast && shakeFast && shakeDone);
             }
 
-            // The launcher's dialog: it fits, its parts never overlap, and the hours stay a whole number from 1 to 24.
+            // The launcher's dialog: it fits, its parts never overlap, and the hours are always one of its choices.
             {
                 bool fits = true, apart = true;
                 string dialogWorst = "";
                 string longNote = "Claude Code is open here, in a folder with a rather long name (since Sat 11:44 PM), but without Remote Control. You can type /remote-control in it and turn this off instead.";
                 foreach (Size scr in new[] { new Size(1280, 720), new Size(1920, 1080), new Size(2560, 1440), new Size(3840, 2160), new Size(1080, 1920) })
-                    using (LaunchView v = new LaunchView(24, "server", longNote, scr))
+                    using (LaunchView v = new LaunchView(LaunchView.NoLimit, "server", longNote, scr))
                     {
                         Size cs = v.ClientSize;
                         if (cs.Width > scr.Width * 0.9 || cs.Height > scr.Height * 0.9) { fits = false; dialogWorst = scr.Width + "x" + scr.Height + ": " + cs.Width + "x" + cs.Height; }
@@ -990,27 +990,29 @@ namespace ClaudeCurtain
                 Check("launcher: the dialog fits screens from 720p to 4K and portrait, and none of its parts overlap" + (fits && apart ? "" : " (" + dialogWorst + ")"), fits && apart);
 
                 bool typing, offline;
-                using (LaunchView v = new LaunchView(24, "off", "", new Size(2560, 1440)))
+                using (LaunchView v = new LaunchView(LaunchView.NoLimit, "off", "", new Size(2560, 1440)))
                 {
-                    v.TypeDigit(1); v.TypeDigit(2); bool twelve = v.Hours == 12;
-                    v.TypeDigit(3); bool restarts = v.Hours == 3;    // 123 is too many: a new figure starts
-                    v.TypeDigit(0); bool refused = v.Hours == 0;     // nor is 30: the figure waits for a valid one
+                    bool starts = v.Hours == LaunchView.NoLimit;
                     v.TypeDigit(8); bool eight = v.Hours == 8;
-                    v.Backspace(); bool empty = v.Hours == 0;
-                    v.Step(-1); bool floor = v.Hours == 1;
+                    v.TypeDigit(3); bool ignored = v.Hours == 8;      // 3 hours is not a choice
+                    v.TypeDigit(0); bool none = v.Hours == LaunchView.NoLimit;
+                    v.Step(-1); bool floor = v.Hours == LaunchView.NoLimit;
+                    v.Step(1); bool one = v.Hours == 1;
                     for (int k = 0; k < 30; k++) v.Step(1);
-                    bool ceiling = v.Hours == LaunchView.MaxHours;
-                    typing = twelve && restarts && refused && eight && empty && floor && ceiling;
+                    bool ceiling = v.Hours == 12;
+                    bool snaps = LaunchView.Snap(24) == LaunchView.NoLimit && LaunchView.Snap(0) == LaunchView.NoLimit &&
+                                 LaunchView.Snap(3) == 2 && LaunchView.Snap(12) == 12 && LaunchView.Snap(1) == 1;
+                    typing = starts && eight && ignored && none && floor && one && ceiling && snaps;
                 }
                 bool modes;
-                using (LaunchView v = new LaunchView(24, "off", "", new Size(2560, 1440)))
+                using (LaunchView v = new LaunchView(LaunchView.NoLimit, "off", "", new Size(2560, 1440)))
                 {
                     v.NextMode(1, true); bool session = v.Mode == LaunchView.RemoteMode.Session;
                     v.NextMode(1, true); bool server = v.Mode == LaunchView.RemoteMode.Server;
                     v.NextMode(1, true); bool round = v.Mode == LaunchView.RemoteMode.Off;     // Space wraps round
                     v.NextMode(-1); bool stops = v.Mode == LaunchView.RemoteMode.Off;          // the arrows stop at the ends
                     v.SetMode(LaunchView.RemoteMode.Server); v.NextMode(1); bool stopsHigh = v.Mode == LaunchView.RemoteMode.Server;
-                    modes = session && server && round && stops && stopsHigh && v.Hours == 24 &&
+                    modes = session && server && round && stops && stopsHigh && v.Hours == LaunchView.NoLimit &&
                             LaunchView.ParseMode("on") == LaunchView.RemoteMode.Server && LaunchView.ParseMode("session") == LaunchView.RemoteMode.Session &&
                             LaunchView.ParseMode("server") == LaunchView.RemoteMode.Server && LaunchView.ParseMode("nonsense") == LaunchView.RemoteMode.Off &&
                             LaunchView.ModeWord(LaunchView.RemoteMode.Session) == "session";
@@ -1020,7 +1022,7 @@ namespace ClaudeCurtain
                     v.NextMode(1, true); v.SetMode(LaunchView.RemoteMode.Server);
                     offline = v.Mode == LaunchView.RemoteMode.Off && !v.RemoteAvailable && v.Hours == 8;
                 }
-                Check("launcher: digits build the hours (1 then 2 is 12; a third starts again) and the steps stay within 1 to 24",
+                Check("launcher: it starts on No limit; 0, 1, 2, 4 and 8 pick a choice, other digits do nothing, the arrows stop at No limit and 12 h, and old hours snap to a choice",
                       typing);
                 Check("launcher: Remote Control goes Off, Session, Server (Space wraps, the arrows stop at the ends), reads the launcher's words, and stays off without Claude Code",
                       modes && offline);

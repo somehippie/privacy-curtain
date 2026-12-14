@@ -9,13 +9,13 @@
     - -KeepAwakeWhile claude,python : lid = "Do nothing" while any of those processes runs, "Sleep" otherwise,
       so long jobs keep running under the curtain but the laptop still sleeps in a bag when idle.
 
-  .\scripts\curtain-lid.ps1 -Install [-KeepAwakeWhile claude] [-Hours 12]   # start now and at every sign-in
+  .\scripts\curtain-lid.ps1 -Install [-KeepAwakeWhile claude] [-Hours 4]    # start now and at every sign-in (-Hours 0, the default, is no timer)
   .\scripts\curtain-lid.ps1 -Status
   .\scripts\curtain-lid.ps1 -Uninstall                                       # removes it; lid action unchanged
   Log: local\lid.log
 #>
 param(
-  [double]$Hours = 12,
+  [double]$Hours = 0,
   [string[]]$KeepAwakeWhile = @(),
   [switch]$Install, [switch]$Uninstall, [switch]$Status
 )
@@ -72,7 +72,7 @@ public class CurtainLid : Form {
 '@
 }
 [CurtainLid]::Start(); Start-Sleep -Seconds 2
-Write-Log "started (curtain $Hours h; keep awake while: $(if ($KeepAwakeWhile) { $KeepAwakeWhile -join ', ' } else { 'not managed' })); listener registered: $([CurtainLid]::Reg -gt 0)"
+Write-Log "started (curtain $(if ($Hours -gt 0) { "$Hours h" } else { 'no timer' }); keep awake while: $(if ($KeepAwakeWhile) { $KeepAwakeWhile -join ', ' } else { 'not managed' })); listener registered: $([CurtainLid]::Reg -gt 0)"
 
 $lidMode = -1; $first = $true; $closed = $false; $lastCheck = [datetime]::MinValue
 while ($true) {
@@ -90,7 +90,7 @@ while ($true) {
     if ($ev -eq 0 -and -not $closed) {
       $closed = $true; Write-Log 'lid closed'
       if ((& powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'curtain-status.ps1') 2>$null | Out-String) -match 'Curtain is ON') { Write-Log 'curtain already up' }
-      else { Start-Process powershell.exe -WindowStyle Hidden -ArgumentList '-NoProfile','-ExecutionPolicy','Bypass','-File',"`"$(Join-Path $PSScriptRoot 'curtain-on.ps1')`"",'-Hours',"$Hours"; Write-Log "curtain raised ($Hours h)" }
+      else { Start-Process powershell.exe -WindowStyle Hidden -ArgumentList '-NoProfile','-ExecutionPolicy','Bypass','-File',"`"$(Join-Path $PSScriptRoot 'curtain-on.ps1')`"",'-Hours',"$Hours"; Write-Log "curtain raised ($(if ($Hours -gt 0) { "$Hours h" } else { 'no timer' }))" }
     } elseif ($ev -eq 1 -and $closed) { $closed = $false; Write-Log 'lid opened' }
   }
   Start-Sleep -Milliseconds 500

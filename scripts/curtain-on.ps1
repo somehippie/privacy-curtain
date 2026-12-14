@@ -7,7 +7,7 @@
   Ways back in, any one of which is enough:
     - type your PIN, then Enter, on the physical keyboard
     - run curtain-off.ps1 (for example from Remote Control)
-    - wait for the timer
+    - wait for the timer, if one was set (by default there is none)
     - Ctrl+Alt+Del, or the physical power button: neither is ever intercepted
 
   Lock-on-kill: if the curtain is ended any other way (Task Manager's End task, a crash, a lost watchdog), it
@@ -18,7 +18,8 @@
   Leave Windows unlocked when the curtain is ended some way other than the four above.
 
 .PARAMETER Hours
-  Close automatically after this many hours. Default 12, at most 24. Fractions are fine.
+  Close automatically after this many hours (at most 24; fractions are fine). The default, 0, is no
+  timer: the curtain stays up until it is unlocked.
 
 .PARAMETER Minutes
   Close automatically after this many minutes instead (handy for a test: -Minutes 2).
@@ -27,7 +28,7 @@
   Replace a curtain that is already running instead of refusing.
 
 .EXAMPLE
-  .\curtain-on.ps1
+  .\curtain-on.ps1            # no timer
 .EXAMPLE
   .\curtain-on.ps1 -Hours 3
 .EXAMPLE
@@ -35,7 +36,7 @@
 #>
 [CmdletBinding()]
 param(
-    [double]$Hours = 12,
+    [double]$Hours = 0,
     [double]$Minutes = 0,
     [switch]$Restart,
     # Leave Windows unlocked if the curtain is ended some way other than the PIN, curtain-off, the timer or a
@@ -52,18 +53,21 @@ $testRun = [bool]$LocalDir
 if (-not $LocalDir) { $LocalDir = $script:CurtainLocal }
 $LocalDir = $LocalDir.TrimEnd('\')
 
+# 0 seconds is no timer (the default): the curtain stays up until it is unlocked.
 if ($Minutes -gt 0) { $seconds = [int][math]::Round($Minutes * 60) } else { $seconds = [int][math]::Round($Hours * 3600) }
-if ($seconds -lt 10 -or $seconds -gt 86400) {
-    Write-Host 'The timer must be between 10 seconds and 24 hours. Nothing was started.'
+if ($Hours -lt 0 -or $Minutes -lt 0 -or ($seconds -ne 0 -and ($seconds -lt 10 -or $seconds -gt 86400))) {
+    Write-Host 'The timer must be between 10 seconds and 24 hours, or 0 for none. Nothing was started.'
     exit 2
 }
 
 if (Test-CurtainRunning) {
     if (-not $Restart) {
         $state = Read-CurtainState $LocalDir
-        if ($state) {
+        if ($state -and $state.deadlineUtc) {
             $until = ([datetime]$state.deadlineUtc).ToLocalTime()
             Write-Host ("The curtain is already on (pid {0}), closing by itself at {1:t}. Use -Restart to replace it." -f $state.pid, $until)
+        } elseif ($state) {
+            Write-Host ("The curtain is already on (pid {0}), with no timer. Use -Restart to replace it." -f $state.pid)
         } else {
             Write-Host 'The curtain is already on. Use -Restart to replace it.'
         }
@@ -116,12 +120,16 @@ if (-not $state) {
     exit 1
 }
 
-$until = ([datetime]$state.deadlineUtc).ToLocalTime()
 Write-Host ("Curtain is ON (pid {0}), covering {1} monitor(s): {2}" -f $state.pid, $state.monitors, $state.layout)
-Write-Host ("Closes by itself at {0:t} (in {1})." -f $until, (Format-CurtainSpan $seconds))
+if ($state.deadlineUtc) {
+    $until = ([datetime]$state.deadlineUtc).ToLocalTime()
+    Write-Host ("Closes by itself at {0:t} (in {1})." -f $until, (Format-CurtainSpan $seconds))
+} else {
+    Write-Host 'No timer: it stays up until it is unlocked.'
+}
 Write-Host 'Unlock at the PC : type your PIN, then Enter.'
 Write-Host "Unlock remotely  : & '$(Join-Path $PSScriptRoot 'curtain-off.ps1')'"
-Write-Host "Event log        : & '$(Join-Path $PSScriptRoot 'curtain-log.ps1')'  (the closing time is not shown on screen)"
+Write-Host "Event log        : & '$(Join-Path $PSScriptRoot 'curtain-log.ps1')'"
 Write-Host 'Keep-awake       : sleep, display-off and screen saver are on hold until the curtain closes.'
 
 # Glanceable info on screen: CPU/RAM/network, uptime and disk are live from inside the curtain; the local

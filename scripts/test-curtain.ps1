@@ -475,6 +475,11 @@ function Invoke-Launcher {
     [System.IO.File]::WriteAllLines($ask, [string[]]@('hours=24', 'remote=server', 'note=A test.'))
     $cancelled = Start-Process -FilePath $script:CurtainExe -ArgumentList @('--ask-launch', "`"$ask`"", '--test-keys', '8x@0') -Wait -PassThru
     $kept = (Get-Content -LiteralPath $ask -ErrorAction SilentlyContinue) -join ';'
+    # Raised straight away it answers no limit (0), the default, whatever old hours it was given.
+    [System.IO.File]::WriteAllLines($ask, [string[]]@('hours=24', 'remote=off', 'note=A test.'))
+    $p = Start-Process -FilePath $script:CurtainExe -ArgumentList @('--ask-launch', "`"$ask`"", '--test-keys', 'r@0') -Wait -PassThru
+    $default = "$($p.ExitCode):" + ((Get-Content -LiteralPath $ask -ErrorAction SilentlyContinue) -join ';')
+    Add-Result $s 'raised straight away, the dialog answers no limit (hours=0)' ($default -eq '0:hours=0;remote=off') $default
     Remove-Item -LiteralPath $ask -Force -ErrorAction SilentlyContinue
     Add-Result $s 'the dialog answers 8 hours with the mode chosen (Session, Off, Server; an old "on" is Server), and Cancel answers nothing' `
         ($ans['8sr'] -eq '0:hours=8;remote=session' -and $ans['8or'] -eq '0:hours=8;remote=off' -and $ans['8vr'] -eq '0:hours=8;remote=server' -and

@@ -32,7 +32,7 @@ namespace ClaudeCurtain
     internal sealed class Options
     {
         public const int MinSeconds = 10;
-        public const int MaxSeconds = 24 * 60 * 60;
+        public const int MaxSeconds = 24 * 60 * 60;   // the longest timer; --seconds 0 is no timer at all
 
         public Mode Mode = Mode.None;
         public int Seconds;
@@ -186,9 +186,9 @@ namespace ClaudeCurtain
 
             if (o.Error == null)
             {
-                if (o.Mode == Mode.Run && (o.Seconds < MinSeconds || o.Seconds > MaxSeconds))
-                    o.Error = "--seconds must be between " + MinSeconds + " and " + MaxSeconds;
-                if (o.Mode == Mode.Watchdog && (o.ParentPid <= 0 || o.Seconds <= 0 || string.IsNullOrEmpty(o.BeatName)))
+                if (o.Mode == Mode.Run && o.Seconds != 0 && (o.Seconds < MinSeconds || o.Seconds > MaxSeconds))
+                    o.Error = "--seconds must be 0 (no timer) or between " + MinSeconds + " and " + MaxSeconds;
+                if (o.Mode == Mode.Watchdog && (o.ParentPid <= 0 || o.Seconds < 0 || string.IsNullOrEmpty(o.BeatName)))
                     o.Error = "watchdog mode needs --pid, --seconds and --beat";
             }
             return o;
