@@ -9,16 +9,19 @@
   and nothing happens.
 
   The dialog is drawn by the curtain itself (ClaudeCurtain.exe --ask-launch), in the curtain's
-  own design: a dark window with the choice as a large figure over a row of the six choices, and
-  the time the curtain will close. The arrow keys move along the choices (0 is No limit; 1, 2, 4
-  and 8 pick those hours), Tab moves, Space changes the mode, Enter raises the curtain, Esc cancels.
+  own design: a dark window with the choice as a large figure and the time the curtain will close.
+  The other choices wait behind a "Set a time limit" button until asked for, then fill its row. The
+  arrow keys move along the choices (0 is No limit; 1, 2, 4 and 8 pick those hours), Tab moves,
+  Space presses or ticks what has the focus, Enter raises the curtain, Esc cancels.
 
   Like curtain-on, it refuses to start when no unlock PIN is set, since there would be no way
   to unlock at the keyboard. No admin rights are needed and nothing is installed.
 
   The dialog also chooses Claude Code Remote Control: Off, Session or Server (it used to be an
-  on/off switch for server mode). Session and Server both update Claude Code first (claude update),
-  then, just before the curtain goes up, open a Windows Terminal window that the curtain covers:
+  on/off switch for server mode). Session and Server update Claude Code first (claude update) while
+  its "Update Claude Code first" box is ticked, as it is each time the dialog opens; untick it to
+  start the version already installed. Then, just before the curtain goes up, they open a Windows
+  Terminal window that the curtain covers:
     Server   claude remote-control --name privacy-curtain --spawn=same-dir. Server mode: new sessions
              can be started on this PC from the phone or claude.ai, as many as needed, so one that
              ends does not lock you out. The default.
@@ -64,9 +67,9 @@ namespace CurtainLaunch { public static class Dpi { [DllImport("user32.dll")] pu
 function Show-LaunchDialog([string]$Hours, $Advice, [string]$PreviewFile) {
     # The dialog lives in the curtain's exe. It gets what is known here in a small file (the hours to
     # start from, 0 for no limit, the Remote Control mode to start on, the note under it) and, on "Raise curtain", writes
-    # the chosen hours and mode (off, session or server) back into the same file and exits 0; Cancel or
-    # Esc exit 20. Returns the hours and the mode, or $null on Cancel. With PreviewFile it only draws the
-    # dialog into that PNG and returns its size.
+    # the chosen hours, mode (off, session or server) and update (on or off) back into the same file and
+    # exits 0; Cancel or Esc exit 20. Returns the hours, the mode and whether to update first, or $null on
+    # Cancel. With PreviewFile it only draws the dialog into that PNG and returns its size.
     $ask = Join-Path $env:TEMP ('curtain-launch-{0}.txt' -f $PID)
     $remote = if (-not $Advice.Enabled) { 'unavailable' } else { $Advice.Mode }
     [System.IO.File]::WriteAllLines($ask, [string[]]@("hours=$Hours", "remote=$remote", "note=$($Advice.Note)"),
@@ -95,7 +98,7 @@ function Show-LaunchDialog([string]$Hours, $Advice, [string]$PreviewFile) {
         }
         $mode = [string]$answer['remote']
         if ($mode -notin @('off', 'session', 'server')) { throw "the dialog answered Remote Control '$mode'" }
-        return @{ Ok = $true; Hours = $h; RemoteMode = $mode }
+        return @{ Ok = $true; Hours = $h; RemoteMode = $mode; Update = ([string]$answer['update'] -ne 'off') }
     } finally {
         Remove-Item -LiteralPath $ask -Force -ErrorAction SilentlyContinue
     }
@@ -136,23 +139,12 @@ $hours = $result.Hours
 
 # Start Claude Code Remote Control first, so this PC is reachable (e.g. to run curtain-off.ps1
 # remotely) by the time the screen goes dark: a Windows Terminal window that updates Claude Code
-# (claude update) and then runs it in the chosen mode. Server: claude remote-control --name
-# privacy-curtain, which makes this PC a place to start new sessions from the phone or claude.ai.
-# Session: claude --remote-control privacy-curtain, one interactive session and nothing more. A failed
-# update (offline, say) still starts it. The curtain covers the window. Best-effort: never blocks the
-# curtain.
+# (claude update), unless the dialog's box was unticked, and then runs it in the chosen mode
+# (Get-RemoteControlCommand, in curtain-common.ps1, has the commands). The curtain covers the window.
+# Best-effort: never blocks the curtain.
 $repoRoot = $script:CurtainRoot   # the repository root (the folder above scripts\)
 $wt = Join-Path $env:LOCALAPPDATA 'Microsoft\WindowsApps\wt.exe'
-$claudeQ = "& '$($claude -replace "'", "''")'"
-# PowerShell runs the two in turn; ';' rather than '&&', so Remote Control starts even if the update fails.
-# --spawn=same-dir answers the "Spawn mode [1/2]" question server mode asks the first time in a folder
-# (and again if the saved choice is lost), which otherwise holds the server until someone presses 1 at
-# a keyboard the curtain is covering.
-$serverCmd = switch ($result.RemoteMode) {
-    'server'  { "$claudeQ update; $claudeQ remote-control --name $script:CurtainRemoteName --spawn=same-dir" }
-    'session' { "$claudeQ update; $claudeQ --remote-control $script:CurtainRemoteName" }
-    default   { $null }
-}
+$serverCmd = Get-RemoteControlCommand $result.RemoteMode $result.Update $claude
 if ($serverCmd) {
     try {
         if ((Test-Path $wt) -and $claudeFound) {

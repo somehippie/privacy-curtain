@@ -978,16 +978,23 @@ namespace ClaudeCurtain
                     {
                         Size cs = v.ClientSize;
                         if (cs.Width > scr.Width * 0.9 || cs.Height > scr.Height * 0.9) { fits = false; dialogWorst = scr.Width + "x" + scr.Height + ": " + cs.Width + "x" + cs.Height; }
-                        List<RectangleF> parts = new List<RectangleF>(v.Parts());
-                        for (int pa = 0; pa < parts.Count; pa++)
+                        // Both ways: "Set a time limit" in the row, then the choices in its place, in a window that keeps its size.
+                        for (int shown = 0; shown < 2; shown++)
                         {
-                            RectangleF r = parts[pa];
-                            if (r.Left < 0 || r.Top < 0 || r.Right > cs.Width || r.Bottom > cs.Height) { apart = false; dialogWorst = scr.Width + "x" + scr.Height + ": part " + pa + " outside"; }
-                            for (int pb = pa + 1; pb < parts.Count; pb++)
-                                if (r.IntersectsWith(parts[pb])) { apart = false; dialogWorst = scr.Width + "x" + scr.Height + ": parts " + pa + " and " + pb; }
+                            if (shown == 1) v.ShowTimes();
+                            string at = scr.Width + "x" + scr.Height + (shown == 1 ? " (choices shown)" : "");
+                            if (v.ClientSize != cs) { fits = false; dialogWorst = at + ": the window changed size"; }
+                            List<RectangleF> parts = new List<RectangleF>(v.Parts());
+                            for (int pa = 0; pa < parts.Count; pa++)
+                            {
+                                RectangleF r = parts[pa];
+                                if (r.Left < 0 || r.Top < 0 || r.Right > cs.Width || r.Bottom > cs.Height) { apart = false; dialogWorst = at + ": part " + pa + " outside"; }
+                                for (int pb = pa + 1; pb < parts.Count; pb++)
+                                    if (r.IntersectsWith(parts[pb])) { apart = false; dialogWorst = at + ": parts " + pa + " and " + pb; }
+                            }
                         }
                     }
-                Check("launcher: the dialog fits screens from 720p to 4K and portrait, and none of its parts overlap" + (fits && apart ? "" : " (" + dialogWorst + ")"), fits && apart);
+                Check("launcher: the dialog fits screens from 720p to 4K and portrait, with the choices hidden or shown, and none of its parts overlap" + (fits && apart ? "" : " (" + dialogWorst + ")"), fits && apart);
 
                 bool typing, offline;
                 using (LaunchView v = new LaunchView(LaunchView.NoLimit, "off", "", new Size(2560, 1440)))
@@ -1026,6 +1033,46 @@ namespace ClaudeCurtain
                       typing);
                 Check("launcher: Remote Control goes Off, Session, Server (Space wraps, the arrows stop at the ends), reads the launcher's words, and stays off without Claude Code",
                       modes && offline);
+
+                bool hidden;
+                using (LaunchView v = new LaunchView(LaunchView.NoLimit, "server", "", new Size(2560, 1440)))
+                {
+                    bool starts = !v.TimesShown;
+                    v.TypeDigit(0); bool stays = !v.TimesShown && v.Hours == LaunchView.NoLimit;   // No limit needs no row
+                    v.ShowTimes(); bool shown = v.TimesShown && v.Hours == LaunchView.NoLimit;
+                    hidden = starts && stays && shown;
+                }
+                using (LaunchView v = new LaunchView(LaunchView.NoLimit, "server", "", new Size(2560, 1440)))
+                {
+                    v.TypeDigit(4);
+                    hidden = hidden && v.TimesShown && v.Hours == 4;      // a digit shows the row it picks from
+                }
+                using (LaunchView v = new LaunchView(8, "server", "", new Size(2560, 1440)))
+                    hidden = hidden && v.TimesShown;                     // opened on a time limit, the row shows
+                Check("launcher: the time limits wait behind Set a time limit while it is No limit; the button, a digit, or opening on a time limit shows them",
+                      hidden);
+
+                bool update;
+                using (LaunchView v = new LaunchView(LaunchView.NoLimit, "server", "", new Size(2560, 1440)))
+                {
+                    bool on = v.UpdateFirst && v.UpdateEnabled;
+                    v.ToggleUpdate(); bool off = !v.UpdateFirst;
+                    v.ToggleUpdate(); bool back = v.UpdateFirst;
+                    v.SetMode(LaunchView.RemoteMode.Off); v.ToggleUpdate();
+                    bool greyed = v.UpdateFirst && !v.UpdateEnabled;      // Off starts nothing, so there is nothing to update for
+                    update = on && off && back && greyed;
+                }
+                using (LaunchView v = new LaunchView(LaunchView.NoLimit, "session", "", new Size(2560, 1440), false))
+                    update = update && !v.UpdateFirst && v.UpdateEnabled;   // the launcher can open it unticked
+                using (LaunchView v = new LaunchView(LaunchView.NoLimit, "unavailable", "", new Size(2560, 1440)))
+                {
+                    v.ToggleUpdate();
+                    update = update && v.UpdateFirst && !v.UpdateEnabled;
+                }
+                update = update && !LaunchView.ParseOnOff("off", true) && LaunchView.ParseOnOff("on", false) &&
+                         LaunchView.ParseOnOff("", true) && !LaunchView.ParseOnOff("nonsense", false);
+                Check("launcher: Update Claude Code first starts ticked, ticks and unticks, and is greyed out (unchanged) on Off or without Claude Code",
+                      update);
             }
 
             Point a = CurtainPainter.Place(1000, 800, 2560, 1440, 0);

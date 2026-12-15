@@ -16,11 +16,14 @@ namespace ClaudeCurtain
     /// and of "While you were away"): how long the curtain stays up, as a large figure over a row of choices
     /// (No limit, then 1, 2, 4, 8 and 12 hours) and the time it will close; a choice of Claude Code Remote Control (Off, Session or Server; it
     /// was an on/off switch for server mode), with lines on what the choice does and why it starts where it
-    /// does; and the two buttons. curtain-launch.ps1 writes what it knows into a small file and runs
+    /// does; and the two buttons. No limit is the default so plainly that the other choices wait behind one
+    /// button, "Set a time limit", in the row they fill once shown, so the window never changes size. Under the
+    /// modes, "Update Claude Code first" (on unless the launcher says otherwise) runs claude update before
+    /// Session or Server; it is greyed out on Off. curtain-launch.ps1 writes what it knows into a small file and runs
     /// "ClaudeCurtain.exe --ask-launch &lt;file&gt;"; the answer comes back in the same file, with exit code 0 to
     /// raise the curtain and Cancelled otherwise. Everything works from the keyboard: the arrow keys move along
-    /// the choices, 0 is No limit and 1, 2, 4 or 8 pick those hours (left and right pick the mode while it has
-    /// the focus), Tab moves, Space moves to the next
+    /// the choices, 0 is No limit and 1, 2, 4 or 8 pick those hours, showing the row (left and right pick the mode while it has
+    /// the focus), Tab moves, Space presses the focused button, ticks the box or moves to the next
     /// mode, Enter raises, Esc cancels. The focused part is always ringed. The window has no frame; it can be
     /// dragged by its ground.
     /// </summary>
@@ -31,22 +34,27 @@ namespace ClaudeCurtain
         internal static readonly Color Ground = Color.FromArgb(14, 14, 13);
         internal static readonly int[] Presets = { NoLimit, 1, 2, 4, 8, 12 };
 
-        /// <summary>What the launcher starts before the curtain goes up. Session and Server both update Claude Code first.</summary>
+        /// <summary>What the launcher starts before the curtain goes up. Session and Server update Claude Code first while UpdateFirst is on.</summary>
         internal enum RemoteMode { Off, Session, Server }
         private static readonly string[] ModeNames = { "Off", "Session", "Server" };
         private static readonly string[] ModeLines =
         {
             "Starts no Remote Control.",
-            "Updates Claude Code, then opens one session to drive from your phone. If it ends, you can't start another.",
-            "Updates Claude Code, then starts server mode, so you can start new sessions here from your phone.",
+            "Opens one session to drive from your phone. If it ends, you can't start another.",
+            "Starts server mode, so you can start new sessions here from your phone.",
         };
+        internal const string ExpandText = "Set a time limit";
+        internal const string UpdateText = "Update Claude Code first";
+        private static readonly Color Dim = Color.FromArgb(92, 89, 84);   // a part greyed out: there, but not for now
 
         internal int Hours;               // one of Presets; NoLimit (0) for no timer
         internal RemoteMode Mode;         // the Remote Control choice
+        internal bool UpdateFirst;        // run claude update before Session or Server starts
+        internal bool TimesShown;         // the row of choices shows; until then, "Set a time limit" stands in its place
         internal readonly bool RemoteAvailable;
         private readonly string note;
 
-        private enum Part { None, Hours, Chip, Mode, Cancel, Raise }
+        private enum Part { None, Hours, Chip, Expand, Mode, Update, Cancel, Raise }
         private Part focus = Part.Hours, hover = Part.None, pressed = Part.None;
         private int hoverChip = -1, pressedChip = -1;
 
@@ -54,8 +62,8 @@ namespace ClaudeCurtain
         private float st4, st6, st65;
         private CurtainPainter.Face fLabel, fHero, fBody, fNote, fButton, fChip;
         private readonly List<CurtainPainter.Face> faces = new List<CurtainPainter.Face>();
-        private float track, pad, contentW, labelBase, heroBase, closesBase, modeLabelBase, noteBase, notePitch;
-        private RectangleF heroBox, modeBox, cancelBox, raiseBox;
+        private float track, pad, contentW, labelBase, heroBase, closesBase, modeLabelBase, noteBase, notePitch, tickGap;
+        private RectangleF heroBox, expandBox, modeBox, updateBox, checkBox, cancelBox, raiseBox;
         private readonly RectangleF[] chipBoxes = new RectangleF[Presets.Length];
         private readonly RectangleF[] modeBoxes = new RectangleF[3];
         private RectangleF rule;
@@ -64,11 +72,13 @@ namespace ClaudeCurtain
         private string closes = "";
         private readonly Timer minute = new Timer();
 
-        public LaunchView(int hours, string remote, string note, Size testScreen)
+        public LaunchView(int hours, string remote, string note, Size testScreen, bool updateFirst = true)
         {
             Hours = Snap(hours);
+            TimesShown = Hours != NoLimit;
             RemoteAvailable = !string.Equals(remote, "unavailable", StringComparison.OrdinalIgnoreCase);
             Mode = RemoteAvailable ? ParseMode(remote) : RemoteMode.Off;
+            UpdateFirst = updateFirst;
             this.note = (note ?? "").Trim();
 
             Rectangle bounds = new Rectangle(0, 0, 1920, 1080), work = bounds;
@@ -106,7 +116,7 @@ namespace ClaudeCurtain
 
         /// <summary>
         /// Tests only: one key as the dialog would take it (a digit, + or - for the next or previous choice, s for the next mode as Space gives it,
-        /// o / e / v for Off / sEssion / serVer, r to raise, x to cancel).
+        /// o / e / v for Off / sEssion / serVer, t for "Set a time limit", u to tick or untick "Update Claude Code first", r to raise, x to cancel).
         /// </summary>
         internal void Feed(char ch)
         {
@@ -117,6 +127,8 @@ namespace ClaudeCurtain
             else if (ch == 'o') SetMode(RemoteMode.Off);
             else if (ch == 'e') SetMode(RemoteMode.Session);
             else if (ch == 'v') SetMode(RemoteMode.Server);
+            else if (ch == 't') ShowTimes();
+            else if (ch == 'u') ToggleUpdate();
             else if (ch == 'r') Raise();
             else if (ch == 'x') CancelDialog();
         }
@@ -149,6 +161,7 @@ namespace ClaudeCurtain
         {
             int hours = NoLimit;
             string remote = "off", text = "";
+            bool update = true;
             try
             {
                 foreach (string raw in File.ReadAllLines(o.LaunchFile, Encoding.UTF8))
@@ -163,6 +176,7 @@ namespace ClaudeCurtain
                     }
                     else if (key == "remote") remote = value;
                     else if (key == "note") text = value;
+                    else if (key == "update") update = ParseOnOff(value, true);
                 }
             }
             catch { return ExitCode.Error; }
@@ -170,7 +184,7 @@ namespace ClaudeCurtain
             if (testScreen.Width < 0) return ExitCode.Usage;
 
             Application.EnableVisualStyles();
-            using (LaunchView view = new LaunchView(hours, remote, text, testScreen))
+            using (LaunchView view = new LaunchView(hours, remote, text, testScreen, update))
             {
                 if (!string.IsNullOrEmpty(o.PreviewFile)) { view.RenderTo(o.PreviewFile); return ExitCode.Ok; }
                 if (!string.IsNullOrEmpty(o.TestKeys))
@@ -193,8 +207,20 @@ namespace ClaudeCurtain
                 {
                     "hours=" + chosen.ToString(CultureInfo.InvariantCulture),
                     "remote=" + ModeWord(view.Mode),
+                    "update=" + (view.UpdateFirst ? "on" : "off"),
                 }, new UTF8Encoding(false));
                 return ExitCode.Ok;
+            }
+        }
+
+        /// <summary>The launcher's on or off: off, 0, false or no is off; on, 1, true or yes is on; anything else is the default.</summary>
+        internal static bool ParseOnOff(string word, bool fallback)
+        {
+            switch ((word ?? "").Trim().ToLowerInvariant())
+            {
+                case "off": case "0": case "false": case "no": return false;
+                case "on": case "1": case "true": case "yes": return true;
+                default: return fallback;
             }
         }
 
@@ -246,16 +272,19 @@ namespace ClaudeCurtain
         private void Arrange(int screenHeight)
         {
             CurtainPainter.PickFamilies();
-            float su = Math.Max(48f, screenHeight / 9f) * 0.8f;   // the curtain's unit, a step down: this is read up close
+            // The curtain's unit, a little under: this is read up close. It was 0.8 until the text read thin on a
+            // 1440p screen; now 0.9, with the labels, chips and buttons in SemiBold, the figure in
+            // SemiLight and the notes a tone lighter.
+            float su = Math.Max(48f, screenHeight / 9f) * 0.9f;
             float c = su * CurtainPainter.ClockPerUnit;
             Func<double, float> st = k => (float)(c / Math.Pow(CurtainPainter.Phi, k));
             st4 = st(4); st6 = st(6); st65 = st(6.5);
-            fLabel = Face(CurtainPainter.famRegular, st(6));
-            fHero = Face(CurtainPainter.famLight, st(2.5));
+            fLabel = Face(CurtainPainter.famStrong, st(6));
+            fHero = Face(CurtainPainter.famSemi, st(2.5));
             fBody = Face(CurtainPainter.famRegular, st(5.5));
             fNote = Face(CurtainPainter.famRegular, st(6));
-            fButton = Face(CurtainPainter.famSemi, st(5.5));
-            fChip = Face(CurtainPainter.famRegular, st(6));
+            fButton = Face(CurtainPainter.famStrong, st(5.5));
+            fChip = Face(CurtainPainter.famStrong, st(6));
             track = fLabel.Font.Size * 0.14f;
             pad = (float)Math.Round(st(3.5));
             contentW = (float)Math.Round(su * 3.4f);
@@ -289,22 +318,29 @@ namespace ClaudeCurtain
                     chipBoxes[i] = new RectangleF(cx, chipTop, w, chipH);
                     cx += w + gap;
                 }
+                // Until they are asked for, one button stands in their row, shaped like a chip.
+                expandBox = new RectangleF(x, chipTop, Math.Min(contentW, (float)Math.Ceiling(CurtainPainter.Measure(m, ExpandText, fChip.Font, 0) + 2 * chipH)), chipH);
 
                 // The accent rule, as on the curtain, between the time and the rest.
                 float ruleY = (float)Math.Round(chipTop + chipH + st(4));
                 rule = new RectangleF(x, ruleY, (float)Math.Round(c / (CurtainPainter.Phi * CurtainPainter.Phi * CurtainPainter.Phi)), Math.Max(1f, (float)Math.Round(su / 70f)));
 
-                // Remote Control: its heading, the three modes as one segmented control across, and the lines
-                // under it (what the chosen mode does, then the launcher's note). The window is sized for the
-                // longest of the three, so it never jumps when the mode changes.
+                // Remote Control: its heading, the three modes as one segmented control across, the update box
+                // under them, and the lines under that (what the chosen mode does, then the launcher's note). The
+                // window is sized for the longest of the three, so it never jumps when the mode changes.
                 modeLabelBase = (float)Math.Round(ruleY + rule.Height + st(4) + fLabel.CapHeight);
                 float modeTop = (float)Math.Round(modeLabelBase + st(5));
                 modeBox = new RectangleF(x, modeTop, contentW, chipH);
                 float segW = (float)Math.Floor(contentW / 3f);
                 for (int i = 0; i < 3; i++)
                     modeBoxes[i] = new RectangleF(x + i * segW, modeTop, i == 2 ? contentW - 2 * segW : segW, chipH);
+                float side = (float)Math.Round(fChip.CapHeight * 1.75f);
+                float updateTop = (float)Math.Round(modeTop + chipH + st(5));
+                tickGap = (float)Math.Round(st(6.5));
+                checkBox = new RectangleF(x, updateTop, side, side);
+                updateBox = new RectangleF(x, updateTop, side + tickGap + (float)Math.Ceiling(CurtainPainter.Measure(m, UpdateText, fChip.Font, 0)), side);
                 notePitch = (float)Math.Round(fNote.Font.Size * 1.45f);
-                noteBase = (float)Math.Round(modeTop + chipH + st(5) + fNote.CapHeight);
+                noteBase = (float)Math.Round(updateTop + side + st(5) + fNote.CapHeight);
                 int most = 0;
                 for (int i = 0; i < 3; i++)
                 {
@@ -319,7 +355,7 @@ namespace ClaudeCurtain
                     }
                     most = Math.Max(most, lines.Count);
                 }
-                float below = most > 0 ? noteBase + (most - 1) * notePitch + fNote.Font.Size * 0.3f : modeTop + chipH;
+                float below = most > 0 ? noteBase + (most - 1) * notePitch + fNote.Font.Size * 0.3f : updateTop + side;
 
                 // The buttons, at the right.
                 float bh = (float)Math.Round(st(4));
@@ -385,8 +421,12 @@ namespace ClaudeCurtain
         private void Describe()
         {
             AccessibleDescription = (Hours == NoLimit ? "No limit. " : Hours + (Hours == 1 ? " hour. " : " hours. ")) + closes + ". " +
-                                    (RemoteAvailable ? "Remote Control: " + ModeNames[(int)Mode] + ". " + ModeLines[(int)Mode] + " " : "") + note;
+                                    (RemoteAvailable ? "Remote Control: " + ModeNames[(int)Mode] + ". " + ModeLines[(int)Mode] + " " : "") +
+                                    (UpdateEnabled ? UpdateText + ": " + (UpdateFirst ? "on. " : "off. ") : "") + note;
         }
+
+        /// <summary>Whether the update box does anything: only when Session or Server will start.</summary>
+        internal bool UpdateEnabled { get { return RemoteAvailable && Mode != RemoteMode.Off; } }
 
         private void Changed()
         {
@@ -411,7 +451,25 @@ namespace ClaudeCurtain
         internal void Pick(int hours)
         {
             Hours = Snap(hours);
+            if (Hours != NoLimit) TimesShown = true;   // a time limit is always shown among its choices
             focus = Part.Hours;
+            Changed();
+        }
+
+        /// <summary>"Set a time limit": the row of choices takes the button's place, and the hours take the focus.</summary>
+        internal void ShowTimes()
+        {
+            TimesShown = true;
+            focus = Part.Hours;
+            Changed();
+        }
+
+        /// <summary>Ticks or unticks "Update Claude Code first"; nothing while it is greyed out.</summary>
+        internal void ToggleUpdate()
+        {
+            if (!UpdateEnabled) return;
+            UpdateFirst = !UpdateFirst;
+            focus = Part.Update;
             Changed();
         }
 
@@ -447,7 +505,13 @@ namespace ClaudeCurtain
 
         private Part[] Order()
         {
-            return RemoteAvailable ? new[] { Part.Hours, Part.Mode, Part.Cancel, Part.Raise } : new[] { Part.Hours, Part.Cancel, Part.Raise };
+            List<Part> order = new List<Part> { Part.Hours };
+            if (!TimesShown) order.Add(Part.Expand);
+            if (RemoteAvailable) order.Add(Part.Mode);
+            if (UpdateEnabled) order.Add(Part.Update);
+            order.Add(Part.Cancel);
+            order.Add(Part.Raise);
+            return order.ToArray();
         }
 
         protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
@@ -465,7 +529,9 @@ namespace ClaudeCurtain
                     return true;
                 }
                 case Keys.Enter:
-                    if (focus == Part.Cancel) CancelDialog(); else Raise();
+                    if (focus == Part.Cancel) CancelDialog();
+                    else if (focus == Part.Expand) ShowTimes();
+                    else Raise();
                     return true;
                 case Keys.Escape:
                     CancelDialog();
@@ -478,6 +544,8 @@ namespace ClaudeCurtain
                 case Keys.End: Pick(Presets[Presets.Length - 1]); return true;
                 case Keys.Space:
                     if (focus == Part.Mode) NextMode(1, true);
+                    else if (focus == Part.Expand) ShowTimes();
+                    else if (focus == Part.Update) ToggleUpdate();
                     else if (focus == Part.Cancel) CancelDialog();
                     else if (focus == Part.Raise) Raise();
                     return true;
@@ -496,9 +564,11 @@ namespace ClaudeCurtain
         private Part HitTest(PointF p, out int chip)
         {
             chip = -1;
-            for (int i = 0; i < chipBoxes.Length; i++) if (chipBoxes[i].Contains(p)) { chip = i; return Part.Chip; }
+            if (TimesShown) { for (int i = 0; i < chipBoxes.Length; i++) if (chipBoxes[i].Contains(p)) { chip = i; return Part.Chip; } }
+            else if (expandBox.Contains(p)) return Part.Expand;
             if (RemoteAvailable)
                 for (int i = 0; i < modeBoxes.Length; i++) if (modeBoxes[i].Contains(p)) { chip = i; return Part.Mode; }
+            if (UpdateEnabled && updateBox.Contains(p)) return Part.Update;
             if (cancelBox.Contains(p)) return Part.Cancel;
             if (raiseBox.Contains(p)) return Part.Raise;
             if (heroBox.Contains(p)) return Part.Hours;
@@ -554,7 +624,9 @@ namespace ClaudeCurtain
                 switch (p)
                 {
                     case Part.Chip: Pick(Presets[chip]); break;
+                    case Part.Expand: ShowTimes(); break;
                     case Part.Mode: SetMode((RemoteMode)chip); break;
+                    case Part.Update: ToggleUpdate(); break;
                     case Part.Cancel: CancelDialog(); break;
                     case Part.Raise: Raise(); break;
                     case Part.Hours: focus = Part.Hours; Invalidate(); break;
@@ -595,7 +667,17 @@ namespace ClaudeCurtain
 
             Put(g, closes, fBody, CurtainPainter.Secondary, pad, closesBase, 0);
 
-            for (int i = 0; i < Presets.Length; i++)
+            if (!TimesShown)
+            {
+                // "Set a time limit", outlined like a chip that is not chosen.
+                bool lit = hover == Part.Expand;
+                using (GraphicsPath path = Round(expandBox, expandBox.Height / 2f))
+                using (Pen p = new Pen(lit ? CurtainPainter.Tertiary : CurtainPainter.RuleColor, 1f))
+                    g.DrawPath(p, path);
+                Centered(g, ExpandText, fChip, lit ? CurtainPainter.Primary : CurtainPainter.Secondary, expandBox);
+                if (focus == Part.Expand) Ring(g, expandBox, expandBox.Height / 2f);
+            }
+            for (int i = 0; TimesShown && i < Presets.Length; i++)
             {
                 RectangleF r = chipBoxes[i];
                 bool on = Hours == Presets[i];
@@ -634,9 +716,33 @@ namespace ClaudeCurtain
                     Centered(g, ModeNames[i], fChip, segInk, modeBoxes[i]);
                 }
                 if (focus == Part.Mode) Ring(g, r, r.Height / 2f);
+
+                // "Update Claude Code first": a filled box with a tick when on, an outline when off; greyed out
+                // while it does nothing (Off, or no Claude Code).
+                bool can = UpdateEnabled, litU = can && hover == Part.Update;
+                using (GraphicsPath path = Round(checkBox, Math.Max(2f, checkBox.Height * 0.2f)))
+                {
+                    if (UpdateFirst)
+                        using (SolidBrush b = new SolidBrush(!can ? CurtainPainter.RuleColor : litU ? CurtainPainter.Hero : CurtainPainter.Primary)) g.FillPath(b, path);
+                    else
+                        using (Pen p = new Pen(!can ? CurtainPainter.RuleColor : litU ? CurtainPainter.Primary : CurtainPainter.Tertiary, 1.5f)) g.DrawPath(p, path);
+                }
+                if (UpdateFirst)
+                {
+                    float s = checkBox.Width, bx = checkBox.X, by = checkBox.Y;
+                    using (Pen tick = new Pen(can ? Ground : Dim, Math.Max(1.5f, s * 0.13f)))
+                    {
+                        tick.StartCap = LineCap.Round; tick.EndCap = LineCap.Round; tick.LineJoin = LineJoin.Round;
+                        g.DrawLines(tick, new[] { new PointF(bx + s * 0.25f, by + s * 0.52f), new PointF(bx + s * 0.43f, by + s * 0.70f), new PointF(bx + s * 0.76f, by + s * 0.32f) });
+                    }
+                }
+                Put(g, UpdateText, fChip, !can ? Dim : litU ? CurtainPainter.Primary : CurtainPainter.Secondary,
+                    checkBox.Right + tickGap, checkBox.Y + checkBox.Height / 2f + fChip.CapHeight / 2f, 0);
+                if (focus == Part.Update) Ring(g, updateBox, 6);
+
                 List<string> lines = noteLines[(int)Mode];
                 for (int i = 0; i < lines.Count; i++)
-                    Put(g, lines[i], fNote, CurtainPainter.Tertiary, pad, noteBase + i * notePitch, 0);
+                    Put(g, lines[i], fNote, CurtainPainter.Secondary, pad, noteBase + i * notePitch, 0);
             }
 
             // The buttons: Cancel outlined, Raise filled light.
@@ -706,12 +812,13 @@ namespace ClaudeCurtain
 
         // ------------------------------------------------------------------ checks (self-test)
 
-        /// <summary>The parts' boxes, for the self-test to check that nothing overlaps and all fits.</summary>
+        /// <summary>The parts' boxes as they stand (the choices, or the button in their place), for the self-test to check that nothing overlaps and all fits.</summary>
         internal IEnumerable<RectangleF> Parts()
         {
             yield return heroBox;
-            foreach (RectangleF r in chipBoxes) yield return r;
-            yield return modeBox; yield return cancelBox; yield return raiseBox;
+            if (TimesShown) foreach (RectangleF r in chipBoxes) yield return r;
+            else yield return expandBox;
+            yield return modeBox; yield return updateBox; yield return cancelBox; yield return raiseBox;
         }
     }
 }

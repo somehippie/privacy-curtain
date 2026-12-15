@@ -463,28 +463,49 @@ function Invoke-Launcher {
         Remove-Item -LiteralPath $dir -Recurse -Force -ErrorAction SilentlyContinue
     }
 
-    # The dialog answers through its file: the hours and the mode on "Raise curtain", nothing on Cancel.
-    # Its test keys go to the dialog itself, off screen, never to the window in front.
+    # The dialog answers through its file: the hours, the mode and the update box on "Raise curtain", nothing
+    # on Cancel. Its test keys go to the dialog itself, off screen, never to the window in front.
     $ask = Join-Path $testLocal 'launch-ask.txt'
     $ans = @{}
-    foreach ($case in @(@{ Remote = 'off'; Keys = '8sr' }, @{ Remote = 'server'; Keys = '8or' }, @{ Remote = 'off'; Keys = '8vr' }, @{ Remote = 'on'; Keys = '8r' })) {
+    foreach ($case in @(@{ Remote = 'off'; Keys = '8sr' }, @{ Remote = 'server'; Keys = '8or' }, @{ Remote = 'off'; Keys = '8vr' }, @{ Remote = 'on'; Keys = '8r' },
+                        @{ Remote = 'server'; Keys = 'ur' }, @{ Remote = 'off'; Keys = 'ur' })) {
         [System.IO.File]::WriteAllLines($ask, [string[]]@('hours=24', "remote=$($case.Remote)", 'note=A test.'))
         $p = Start-Process -FilePath $script:CurtainExe -ArgumentList @('--ask-launch', "`"$ask`"", '--test-keys', "$($case.Keys)@0") -Wait -PassThru
-        $ans[$case.Keys] = "$($p.ExitCode):" + ((Get-Content -LiteralPath $ask -ErrorAction SilentlyContinue) -join ';')
+        $ans["$($case.Remote):$($case.Keys)"] = "$($p.ExitCode):" + ((Get-Content -LiteralPath $ask -ErrorAction SilentlyContinue) -join ';')
     }
+    [System.IO.File]::WriteAllLines($ask, [string[]]@('hours=24', 'remote=session', 'update=off', 'note=A test.'))
+    $p = Start-Process -FilePath $script:CurtainExe -ArgumentList @('--ask-launch', "`"$ask`"", '--test-keys', 'r@0') -Wait -PassThru
+    $unticked = "$($p.ExitCode):" + ((Get-Content -LiteralPath $ask -ErrorAction SilentlyContinue) -join ';')
     [System.IO.File]::WriteAllLines($ask, [string[]]@('hours=24', 'remote=server', 'note=A test.'))
     $cancelled = Start-Process -FilePath $script:CurtainExe -ArgumentList @('--ask-launch', "`"$ask`"", '--test-keys', '8x@0') -Wait -PassThru
     $kept = (Get-Content -LiteralPath $ask -ErrorAction SilentlyContinue) -join ';'
-    # Raised straight away it answers no limit (0), the default, whatever old hours it was given.
+    # Raised straight away it answers no limit (0), the default, whatever old hours it was given,
+    # and the update box ticked.
     [System.IO.File]::WriteAllLines($ask, [string[]]@('hours=24', 'remote=off', 'note=A test.'))
     $p = Start-Process -FilePath $script:CurtainExe -ArgumentList @('--ask-launch', "`"$ask`"", '--test-keys', 'r@0') -Wait -PassThru
     $default = "$($p.ExitCode):" + ((Get-Content -LiteralPath $ask -ErrorAction SilentlyContinue) -join ';')
-    Add-Result $s 'raised straight away, the dialog answers no limit (hours=0)' ($default -eq '0:hours=0;remote=off') $default
+    Add-Result $s 'raised straight away, the dialog answers no limit (hours=0) and update on' ($default -eq '0:hours=0;remote=off;update=on') $default
     Remove-Item -LiteralPath $ask -Force -ErrorAction SilentlyContinue
     Add-Result $s 'the dialog answers 8 hours with the mode chosen (Session, Off, Server; an old "on" is Server), and Cancel answers nothing' `
-        ($ans['8sr'] -eq '0:hours=8;remote=session' -and $ans['8or'] -eq '0:hours=8;remote=off' -and $ans['8vr'] -eq '0:hours=8;remote=server' -and
-         $ans['8r'] -eq '0:hours=8;remote=server' -and $cancelled.ExitCode -eq 20 -and $kept -like 'hours=24;*') `
-        "$($ans['8sr']) | $($ans['8or']) | $($ans['8vr']) | $($ans['8r']) | cancel $($cancelled.ExitCode)"
+        ($ans['off:8sr'] -eq '0:hours=8;remote=session;update=on' -and $ans['server:8or'] -eq '0:hours=8;remote=off;update=on' -and
+         $ans['off:8vr'] -eq '0:hours=8;remote=server;update=on' -and $ans['on:8r'] -eq '0:hours=8;remote=server;update=on' -and
+         $cancelled.ExitCode -eq 20 -and $kept -like 'hours=24;*') `
+        "$($ans['off:8sr']) | $($ans['server:8or']) | $($ans['off:8vr']) | $($ans['on:8r']) | cancel $($cancelled.ExitCode)"
+    Add-Result $s 'the update box: unticked it answers update=off, greyed out on Off it stays on, and the launcher can open it unticked' `
+        ($ans['server:ur'] -eq '0:hours=0;remote=server;update=off' -and $ans['off:ur'] -eq '0:hours=0;remote=off;update=on' -and
+         $unticked -eq '0:hours=0;remote=session;update=off') "$($ans['server:ur']) | $($ans['off:ur']) | $unticked"
+
+    # What the launcher runs for each choice: the update first only while the box is ticked; nothing for Off.
+    $exe = 'C:\Program Files\it''s\claude.exe'
+    $q = "& 'C:\Program Files\it''s\claude.exe'"
+    $server = Get-RemoteControlCommand 'server' $true $exe
+    $session = Get-RemoteControlCommand 'session' $false $exe
+    $sessionUpdate = Get-RemoteControlCommand 'session' $true $exe
+    $none = Get-RemoteControlCommand 'off' $true $exe
+    Add-Result $s 'the Remote Control commands: claude update first only when ticked, server mode named with its spawn mode, nothing for Off' `
+        ($server -eq "$q update; $q remote-control --name $script:CurtainRemoteName --spawn=same-dir" -and
+         $session -eq "$q --remote-control $script:CurtainRemoteName" -and $sessionUpdate -eq "$q update; $q --remote-control $script:CurtainRemoteName" -and
+         $null -eq $none) "$server | $session"
 
     # -Preview draws the dialog and starts nothing: no curtain, no new Claude Code.
     Stop-AnyCurtain

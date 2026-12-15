@@ -451,13 +451,14 @@ namespace ClaudeCurtain
             public double Value, Max, Min;   // kind 11: Value = hours from 6 AM to the first reading, Min..Max = the scale
         }
 
-        internal static string famLight, famSemi, famRegular;
+        internal static string famLight, famSemi, famRegular, famStrong;
 
         internal static void PickFamilies()
         {
             if (famRegular != null) return;
             famLight = Pick("Bahnschrift Light", "Segoe UI Light");
             famSemi = Pick("Bahnschrift SemiLight", "Segoe UI Semilight");
+            famStrong = Pick("Bahnschrift SemiBold", "Segoe UI Semibold");   // the dialogs' labels and buttons, read up close
             famRegular = Pick("Bahnschrift", "Segoe UI");
         }
 

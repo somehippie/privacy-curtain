@@ -416,10 +416,12 @@ namespace ClaudeCurtain
             float c = su * 2.15f;
             Func<double, float> st = k => (float)(c / Math.Pow(CurtainPainter.Phi, k));
             Func<string, float, CurtainPainter.Face> face = (fam, px) => { CurtainPainter.Face x = CurtainPainter.MakeFace(fam, px); faces.Add(x); return x; };
-            CurtainPainter.Face fHero = face(CurtainPainter.famLight, st(2.5));
-            CurtainPainter.Face fLabel = face(CurtainPainter.famRegular, st(6));
-            CurtainPainter.Face fBody = face(CurtainPainter.famSemi, st(5.5));
-            CurtainPainter.Face fValue = face(CurtainPainter.famRegular, st(5.5));
+            // A weight up from the curtain's own, as thin text was hard to read on a 1440p screen: the figure in
+            // SemiLight, the rows in Regular, the labels and values in SemiBold.
+            CurtainPainter.Face fHero = face(CurtainPainter.famSemi, st(2.5));
+            CurtainPainter.Face fLabel = face(CurtainPainter.famStrong, st(6));
+            CurtainPainter.Face fBody = face(CurtainPainter.famRegular, st(5.5));
+            CurtainPainter.Face fValue = face(CurtainPainter.famStrong, st(5.5));
             float track = fLabel.Font.Size * 0.14f;
             float pad = (float)Math.Round(st(3.5));
             float minW = Math.Max(su * 3.4f, screen.Width * 0.24f * scale);
@@ -526,11 +528,12 @@ namespace ClaudeCurtain
                 link = null;
                 if (model.Record.Length > 0)
                 {
-                    // The summary's "Full record: scripts\curtain-log.ps1" line becomes a link to this run's log.
-                    y += st(4) + fBody.CapHeight;
-                    link = AddItem(LinkText, fBody, CurtainPainter.Accent, x, y, track);
-                    float lw = width(LinkText, fBody, track), slop = st(6);
-                    linkHit = new RectangleF(x - slop, y - fBody.CapHeight - slop, lw + 2 * slop, fBody.CapHeight + 2 * slop);
+                    // The summary's "Full record: scripts\curtain-log.ps1" line becomes a link to this run's log,
+                    // in the values' SemiBold.
+                    y += st(4) + fValue.CapHeight;
+                    link = AddItem(LinkText, fValue, CurtainPainter.Accent, x, y, track);
+                    float lw = width(LinkText, fValue, track), slop = st(6);
+                    linkHit = new RectangleF(x - slop, y - fValue.CapHeight - slop, lw + 2 * slop, fValue.CapHeight + 2 * slop);
                     y += st(4.5) + fLabel.CapHeight;
                 }
                 else y += st(4.5) + fLabel.CapHeight;

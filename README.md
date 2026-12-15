@@ -13,8 +13,8 @@ a machine you share a room with, without taking the machine away from yourself.
 - **Hides the screen, not the session.** Every monitor goes dark for anyone in the room, but the curtain is
   left out of screen capture, so the automation's screenshots still see the real desktop underneath.
 - **Blocks the physical keyboard and mouse.** Injected input passes through, so the AI keeps working.
-- **Never locks you out.** A PIN on the keyboard, `curtain-off.ps1` from a remote shell, a 1–24 hour
-  timer, a watchdog, Ctrl+Alt+Del and the power button all work. Every fault fails open to the Windows
+- **Never locks you out.** A PIN on the keyboard, `curtain-off.ps1` from a remote shell, an optional
+  1–24 hour timer, a watchdog, Ctrl+Alt+Del and the power button all work. Every fault fails open to the Windows
   lock screen, and ending it any other way locks Windows rather than leaving the desktop open.
 - **Tells you who tried.** It counts blocked key presses and clicks (never which keys), can push "someone
   tried the PC" to your phone through [ntfy](https://ntfy.sh), and shows a "While you were away" summary
@@ -29,11 +29,12 @@ a machine you share a room with, without taking the machine away from yourself.
 - **Nothing to install.** No admin rights and nothing that survives a reboot. It compiles with the C#
   compiler that already ships inside Windows (.NET Framework 4).
 
-You raise it from a desktop shortcut, with a dialog in the same design: how many hours, when it will
-close, and whether to start Claude Code's Remote Control first (Off, one Session, or Server mode), so the
-PC stays reachable from your phone while the screen is dark ([how to make the shortcut](#use)).
+You raise it from a desktop shortcut, with a dialog in the same design: no time limit unless you ask for
+one, and whether to start Claude Code's Remote Control first (Off, one Session, or Server mode, updating
+Claude Code first unless you untick it), so the PC stays reachable from your phone while the screen is
+dark ([how to make the shortcut](#use)).
 
-![The launcher's dialog: RAISE THE CURTAIN, No limit (stays up until you unlock it), the choices No limit, 1, 2, 4, 8 and 12 h, Remote Control with Off, Session and Server and a line on the chosen one, and the Cancel and Raise curtain buttons](docs/launch.png)
+![The launcher's dialog: RAISE THE CURTAIN, No limit (stays up until you unlock it), a Set a time limit button, Remote Control with Off, Session and Server, a ticked Update Claude Code first box, a line on the chosen mode, and the Cancel and Raise curtain buttons](docs/launch.png)
 
 > **This is not a security tool.** It hides a screen and swallows stray input; it does not lock the machine.
 > Read [Limitations](#limitations) before relying on it.
@@ -89,11 +90,13 @@ watchdog still ends it if it stops responding). A timer, when set, is 10 seconds
 > `powershell.exe -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "<repo>\scripts\curtain-launch.ps1"`.
 >
 > The shortcut opens a small dialog, drawn by the curtain itself in its own design: how long, as a large
-> figure over six choices, **No limit** (preselected) and 1, 2, 4, 8 or 12 hours, with the time the
-> curtain will close; then **Remote Control**: *Off*, *Session* or *Server*, with a line on what the chosen
-> one does. With [Claude Code](https://claude.com/claude-code) installed, Session and Server first open
-> Windows Terminal, update Claude Code (`claude update`; a failed update, offline say, still starts Remote
-> Control) and then start:
+> figure, **No limit** by default, with the time the curtain will close. The shorter options, 1, 2, 4, 8
+> or 12 hours, wait behind a **Set a time limit** button and fill its row once you press it (a digit or an
+> arrow key shows them too). Then **Remote Control**: *Off*, *Session* or *Server*, with a line on what the
+> chosen one does, and an **Update Claude Code first** box, ticked each time the dialog opens. With
+> [Claude Code](https://claude.com/claude-code) installed, Session and Server first open Windows Terminal,
+> update Claude Code while the box is ticked (`claude update`; a failed update, offline say, still starts
+> Remote Control; untick it to start the version you have) and then start:
 >
 > - **Server** (the default): server mode, `claude remote-control --name privacy-curtain
 >   --spawn=same-dir`. The PC stays reachable from your phone or another computer while the screen is dark
@@ -112,8 +115,8 @@ watchdog still ends it if it stops responding). A timer, when set, is 10 seconds
 > the small file Claude Code keeps for each running session in `~\.claude\sessions`, and the running
 > `claude` processes.) Then it raises the curtain with no console window. Digits and the arrow keys set
 > the hours (while the mode has the focus, left and right pick the mode instead, and Space moves to the
-> next), Tab moves, Enter raises, Esc cancels. Remote Control is best-effort: if it cannot start, the
-> curtain still goes up.
+> next), Tab moves, Space presses *Set a time limit* or ticks the box when it has the focus, Enter raises,
+> Esc cancels. Remote Control is best-effort: if it cannot start, the curtain still goes up.
 >
 > The first time either mode runs in a folder it asks questions (trust the folder, enable Remote Control,
 > and for server mode a spawn mode), which the curtain would hide. `--spawn=same-dir` answers the
@@ -327,7 +330,8 @@ about what it is doing. Everything on it comes from one proportional system buil
   composition; the self-tests prove it by laying out wildly different readings, times and forecasts and
   requiring the same frame to the pixel.
 - **Type.** One family, Bahnschrift, a DIN design that ships with Windows, from Light for the clock to
-  Regular for data. Every size is C, the scale's base, divided by a power of φ, and every gap is a step
+  Regular for data. The launcher's dialog and "While you were away", read up close, go a weight up:
+  SemiBold for their labels, buttons and values, so the text holds up on a high-resolution screen. Every size is C, the scale's base, divided by a power of φ, and every gap is a step
   on the same scale; the clock itself is C/√φ, half a step down, so the map gets the room. Large type is aligned by its ink rather than its side bearing, the colon is lifted to the
   optical centre of the digits, AM/PM hangs small at cap height, and small capitals are letter-spaced.
   Forecast text is set in sentence case. The message is set small (its title C/φ⁵, its two lines C/φ⁶,

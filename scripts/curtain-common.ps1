@@ -195,3 +195,19 @@ function Get-RemoteControlAdvice($Sessions, [bool]$ClaudeFound) {
     }
     [pscustomobject]@{ Mode = 'server'; Enabled = $true; Note = '' }
 }
+
+function Get-RemoteControlCommand([string]$Mode, [bool]$Update, [string]$Claude) {
+    # The PowerShell command the launcher runs in a terminal for a Remote Control mode, or $null for off.
+    # Server: claude remote-control --name privacy-curtain, which makes this PC a place to start new sessions
+    # from the phone or claude.ai. Session: claude --remote-control privacy-curtain, one interactive session
+    # and nothing more. With Update (the dialog's "Update Claude Code first", ticked unless unticked), claude
+    # update runs first; ';' rather than '&&', so Remote Control starts even if the update fails (offline, say).
+    # --spawn=same-dir answers the "Spawn mode [1/2]" question server mode asks the first time in a folder (and
+    # again if the saved choice is lost), which otherwise holds the server until someone presses 1 at a keyboard
+    # the curtain is covering.
+    if ($Mode -notin @('server', 'session')) { return $null }
+    $q = "& '$($Claude -replace "'", "''")'"
+    $run = if ($Mode -eq 'server') { "$q remote-control --name $script:CurtainRemoteName --spawn=same-dir" }
+           else { "$q --remote-control $script:CurtainRemoteName" }
+    if ($Update) { "$q update; $run" } else { $run }
+}
