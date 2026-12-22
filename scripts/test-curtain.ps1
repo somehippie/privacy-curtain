@@ -1,3 +1,6 @@
+# Copyright 2026 Paolo Bonaccorsi (somehippie), https://github.com/somehippie/privacy-curtain
+# SPDX-License-Identifier: Apache-2.0
+
 <#
 .SYNOPSIS
   Automated tests for the curtain. Uses a throwaway PIN in its own folder (local\test) and never

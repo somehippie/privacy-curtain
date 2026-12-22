@@ -1,3 +1,6 @@
+# Copyright 2026 Paolo Bonaccorsi (somehippie), https://github.com/somehippie/privacy-curtain
+# SPDX-License-Identifier: Apache-2.0
+
 <#
   Optional: raise the curtain when the laptop lid closes.
 

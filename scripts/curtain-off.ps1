@@ -1,3 +1,6 @@
+# Copyright 2026 Paolo Bonaccorsi (somehippie), https://github.com/somehippie/privacy-curtain
+# SPDX-License-Identifier: Apache-2.0
+
 <#
 .SYNOPSIS
   Turns the privacy curtain off. This is the remote unlock: run it from Remote Control or any shell.

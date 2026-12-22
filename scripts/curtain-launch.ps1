@@ -1,3 +1,6 @@
+# Copyright 2026 Paolo Bonaccorsi (somehippie), https://github.com/somehippie/privacy-curtain
+# SPDX-License-Identifier: Apache-2.0
+
 <#
 .SYNOPSIS
   Desktop-friendly launcher for the privacy curtain: asks how long, then turns it on.

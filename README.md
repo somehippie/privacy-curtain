@@ -1,6 +1,6 @@
 # Privacy curtain
 
-Windows 10 and 11 · MIT license · No installs
+Windows 10 and 11 · Apache 2.0 license · No installs
 
 A black screen that covers every monitor and blocks the physical keyboard and mouse, while automated
 (injected) clicks, typing and screenshots keep working underneath. It's for hiding an automated session on
@@ -670,4 +670,6 @@ and, for the fog, NOAA's GOES-West fog and low stratus product (Source: SSEC Rea
 
 ## License
 
-MIT. See [LICENSE](LICENSE).
+[Apache 2.0](LICENSE): use it, change it, share it or sell it. If you pass on your own version, include the
+[LICENSE](LICENSE) and the [NOTICE](NOTICE), which credits Paolo Bonaccorsi, and say in any file you changed
+that you changed it.

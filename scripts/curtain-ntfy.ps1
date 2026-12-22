@@ -1,3 +1,6 @@
+# Copyright 2026 Paolo Bonaccorsi (somehippie), https://github.com/somehippie/privacy-curtain
+# SPDX-License-Identifier: Apache-2.0
+
 <#
 .SYNOPSIS
   Phone alerts for the curtain through ntfy (https://ntfy.sh): free, no account, no install on the PC.

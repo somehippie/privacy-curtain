@@ -1,3 +1,6 @@
+# Copyright 2026 Paolo Bonaccorsi (somehippie), https://github.com/somehippie/privacy-curtain
+# SPDX-License-Identifier: Apache-2.0
+
 <#
 .SYNOPSIS
   Says whether the curtain is on, when it will close by itself (if it has a timer), and why the last one closed. Read-only.

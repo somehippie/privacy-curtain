@@ -1,3 +1,6 @@
+# Copyright 2026 Paolo Bonaccorsi (somehippie), https://github.com/somehippie/privacy-curtain
+# SPDX-License-Identifier: Apache-2.0
+
 # Shared helpers for curtain-on, curtain-launch, curtain-setpin, curtain-status and the tests.
 #
 # curtain-off.ps1 deliberately does NOT load this file. The remote unlock has to keep working
